@@ -140,7 +140,7 @@ def notify_phone(new_count: int):
     if not NTFY_TOPIC or new_count <= 0:
         return
     headers = {
-        "Title": f"IG Studio — {new_count} Post{'s' if new_count > 1 else ''} Ready",
+        "Title": f"IG Studio - {new_count} Post{'s' if new_count > 1 else ''} Ready",
         "Tags": "camera,sparkles",
     }
     if PAGES_URL:
