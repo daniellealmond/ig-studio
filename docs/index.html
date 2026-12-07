@@ -124,13 +124,12 @@ async function gh(path, opts = {}) {
   const repo = clean(cfg.repo) || 'ig-studio';
   const token = clean(cfg.token);
   const sep = path.includes('?') ? '&' : '?';
-  const url = opts.method && opts.method !== 'GET'
-    ? `https://api.github.com/repos/${owner}/${repo}/${path}`
-    : `https://api.github.com/repos/${owner}/${repo}/${path}${sep}_t=${Date.now()}`;
+  const base = `/api/repos/${owner}/${repo}/${path}`;
+  const url = opts.method && opts.method !== 'GET' ? base : `${base}${sep}_t=${Date.now()}`;
   const res = await fetch(url, {
     ...opts,
     headers: {
-      Authorization: `token ${token}`,
+      Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
       ...(opts.headers || {})
     }
@@ -208,7 +207,7 @@ async function loadAll() {
     setStatus(items.length ? `Loaded ${items.length} post(s) (${approved.length} approved, ${pending.length} pending). Tap any tile to inspect.` : 'Connected! No posts in pending/ or approved/ yet.');
   } catch (err) {
     document.getElementById('settingsBox').classList.remove('hidden');
-    setStatus(`Connection failed (${err.message}). If using Safari, try Chrome or disable content blockers on this page.`, true);
+    setStatus(`Connection failed (${err.message}). Check your GitHub username, repo name, and token.`, true);
   }
 }
 
