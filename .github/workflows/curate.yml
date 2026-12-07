@@ -27,13 +27,13 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          AGES_URL: "https://github.com/${{ github.repository }}/tree/main/pending"
+          PAGES_URL: "https://github.com/${{ github.repository }}/tree/main/pending"
         run: python scripts/curate.py
 
       - name: Commit curated grid posts
         run: |
           git config user.name "IG Studio Bot"
           git config user.email "bot@users.noreply.github.com"
-          git add staging pending processed_raw
+          git add -A
           git diff --staged --quiet || git commit -m "Curate new travel batch"
           git push
