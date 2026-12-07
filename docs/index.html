@@ -8,9 +8,8 @@
   :root { --bg: #0f0f11; --card: #18181b; --border: #27272a; --text: #f4f4f5; --muted: #a1a1aa; --accent: #3b82f6; --green: #10b981; }
   * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; max-width: 720px; margin-inline: auto; }
-  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 8px; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
   h1 { font-size: 1.15rem; margin: 0; }
-  .header-btns { display: flex; gap: 8px; }
   .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
   .tab { flex: 1; padding: 10px; background: var(--card); border: 1px solid var(--border); color: var(--muted); border-radius: 8px; cursor: pointer; font-weight: 600; }
   .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
@@ -32,28 +31,15 @@
 <body>
 <header>
   <h1>IG Studio</h1>
-  <div class="header-btns">
-    <button class="tab" style="flex:0;padding:6px 10px;" onclick="loadAll()">Refresh</button>
-    <button class="tab" style="flex:0;padding:6px 10px;" onclick="toggleSettings()">Settings</button>
-  </div>
+  <button class="tab" style="flex:0;padding:6px 10px;" onclick="loadAll()">Refresh</button>
 </header>
-
-<div id="settingsBox" class="panel hidden">
-  <label>GitHub Username / Owner</label>
-  <input id="ghOwner" value="daniellealmond" />
-  <label style="display:block;margin-top:10px;">Repository Name</label>
-  <input id="ghRepo" value="ig-studio" />
-  <label style="display:block;margin-top:10px;">GitHub Token (optional inside Codespaces)</label>
-  <input id="ghToken" type="password" placeholder="Leave blank in Codespaces or paste github_pat_..." />
-  <button class="btn" onclick="saveConfig()">Save & Load Grid</button>
-</div>
 
 <div class="tabs">
   <button class="tab active" id="tabGrid" onclick="switchTab('grid')">3×3 Grid</button>
   <button class="tab" id="tabPrompt" onclick="switchTab('prompt')">Editorial Brief</button>
 </div>
 
-<div id="statusBar">Connecting...</div>
+<div id="statusBar">Loading studio...</div>
 
 <div id="viewGrid">
   <div id="gridContainer" class="grid"></div>
@@ -75,19 +61,12 @@
 <div id="viewPrompt" class="panel hidden">
   <label>style_prompt.txt (Editorial Director Brief)</label>
   <textarea id="promptEditor" rows="16"></textarea>
-  <button class="btn" onclick="savePrompt()">Commit Updated Brief</button>
+  <button class="btn" onclick="savePrompt()">Save & Push Brief</button>
 </div>
 
 <script>
-let cfg = JSON.parse(localStorage.getItem('ig_studio_cfg') || '{}');
-let items = [];
+let posts = [];
 let selected = null;
-let promptSha = null;
-let promptTargetPath = 'style_prompt.txt';
-
-function clean(s) {
-  return (s || '').replace(/[\r\n\t\s]+/g, '');
-}
 
 function setStatus(msg, isErr = false) {
   const bar = document.getElementById('statusBar');
@@ -95,136 +74,57 @@ function setStatus(msg, isErr = false) {
   bar.style.color = isErr ? '#f87171' : '#a1a1aa';
 }
 
-function toggleSettings() {
-  document.getElementById('settingsBox').classList.toggle('hidden');
-}
-
-function saveConfig() {
-  cfg = {
-    owner: clean(document.getElementById('ghOwner').value) || 'daniellealmond',
-    repo: clean(document.getElementById('ghRepo').value) || 'ig-studio',
-    token: clean(document.getElementById('ghToken').value)
-  };
-  localStorage.setItem('ig_studio_cfg', JSON.stringify(cfg));
-  document.getElementById('settingsBox').classList.add('hidden');
-  loadAll();
-}
-
 function switchTab(tab) {
   document.getElementById('tabGrid').classList.toggle('active', tab === 'grid');
   document.getElementById('tabPrompt').classList.toggle('active', tab === 'prompt');
   document.getElementById('viewGrid').classList.toggle('hidden', tab !== 'grid');
   document.getElementById('viewPrompt').classList.toggle('hidden', tab !== 'prompt');
-  if (tab === 'prompt') loadPrompt();
-  if (tab === 'grid') loadAll();
-}
-
-async function gh(path, opts = {}) {
-  const owner = clean(cfg.owner) || 'daniellealmond';
-  const repo = clean(cfg.repo) || 'ig-studio';
-  const token = clean(cfg.token);
-  const sep = path.includes('?') ? '&' : '?';
-  const base = `/api/repos/${owner}/${repo}/${path}`;
-  const url = opts.method && opts.method !== 'GET' ? base : `${base}${sep}_t=${Date.now()}`;
-  const headers = {
-    Accept: 'application/vnd.github+json',
-    ...(opts.headers || {})
-  };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(url, { ...opts, headers });
-  if (!res.ok) {
-    let detail = res.statusText;
-    try { const j = await res.json(); detail = j.message || detail; } catch {}
-    throw new Error(`HTTP ${res.status}: ${detail}`);
-  }
-  return res.json();
-}
-
-async function fetchBlobUrl(sha, mime = 'image/jpeg') {
-  const blob = await gh(`git/blobs/${sha}`);
-  const bin = atob(blob.content.replace(/\n/g, ''));
-  const arr = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return URL.createObjectURL(new Blob([arr], { type: mime }));
-}
-
-async function fetchTextBlob(sha) {
-  const blob = await gh(`git/blobs/${sha}`);
-  return decodeURIComponent(escape(atob(blob.content.replace(/\n/g, ''))));
-}
-
-async function loadFolder(folder, status) {
-  try {
-    const entries = await gh(`contents/${folder}`);
-    const out = [];
-    for (const e of entries) {
-      if (e.type === 'file' && e.name.endsWith('.jpg')) {
-        const txt = entries.find(x => x.name === e.name.replace('.jpg', '.txt'));
-        const url = await fetchBlobUrl(e.sha);
-        const caption = txt ? await fetchTextBlob(txt.sha) : '';
-        out.push({ status, type: 'file', name: e.name, path: e.path, sha: e.sha, txtPath: txt?.path, txtSha: txt?.sha, coverUrl: url, slideUrls: [url], caption });
-      } else if (e.type === 'dir' && e.name.endsWith('_CAROUSEL')) {
-        const sub = await gh(`contents/${e.path}`);
-        const slides = sub.filter(s => s.name.endsWith('.jpg')).sort((a,b) => a.name.localeCompare(b.name));
-        const txt = sub.find(s => s.name === 'caption.txt');
-        if (slides.length) {
-          const slideUrls = await Promise.all(slides.map(s => fetchBlobUrl(s.sha)));
-          const caption = txt ? await fetchTextBlob(txt.sha) : '';
-          out.push({ status, type: 'dir', name: e.name, path: e.path, slides, txtPath: txt?.path, txtSha: txt?.sha, coverUrl: slideUrls[0], slideUrls, caption });
-        }
-      }
-    }
-    return out;
-  } catch (err) {
-    if (err.message.includes('HTTP 404')) return [];
-    throw err;
-  }
 }
 
 async function loadAll() {
-  const owner = clean(cfg.owner) || 'daniellealmond';
-  const repo = clean(cfg.repo) || 'ig-studio';
-  setStatus(`Connecting to ${owner}/${repo}...`);
+  setStatus('Syncing repository...');
   try {
-    await gh('');
-    const [approved, pending] = await Promise.all([loadFolder('approved', 'APPROVED'), loadFolder('pending', 'PENDING')]);
-    items = [...approved, ...pending];
+    const res = await fetch('/local/state?_t=' + Date.now());
+    const data = await res.json();
+    posts = data.posts || [];
+    document.getElementById('promptEditor').value = data.prompt || '';
+
     const grid = document.getElementById('gridContainer');
     grid.innerHTML = '';
-    items.forEach((item, idx) => {
-      const badge = item.name.includes('CAROUSEL') ? `CAROUSEL (${item.slideUrls.length})` : item.name.includes('DIPTYCH') ? 'DIPTYCH' : 'SINGLE';
+    posts.forEach((item, idx) => {
+      const badge = item.name.includes('CAROUSEL') ? `CAROUSEL (${item.slides.length})` : item.name.includes('DIPTYCH') ? 'DIPTYCH' : 'SINGLE';
       const div = document.createElement('div');
       div.className = 'tile';
-      div.innerHTML = `<img src="${item.coverUrl}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' ? '<span class="status-dot">QUEUED</span>' : ''}`;
+      div.innerHTML = `<img src="${item.slides[0]}?_t=${Date.now()}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' ? '<span class="status-dot">QUEUED</span>' : ''}`;
       div.onclick = () => openInspector(idx);
       grid.appendChild(div);
     });
-    setStatus(items.length ? `Loaded ${items.length} post(s) (${approved.length} approved, ${pending.length} pending). Tap any tile to inspect.` : 'Connected! No posts in pending/ or approved/ yet.');
+
+    const appCount = posts.filter(p => p.status === 'APPROVED').length;
+    const penCount = posts.filter(p => p.status === 'PENDING').length;
+    setStatus(posts.length ? `Loaded ${posts.length} post(s) (${appCount} approved, ${penCount} pending). Tap any tile to inspect.` : 'Connected! No posts in pending/ or approved/ yet.');
   } catch (err) {
-    document.getElementById('settingsBox').classList.remove('hidden');
-    setStatus(`Connection failed (${err.message}).`, true);
+    setStatus('Error loading studio: ' + err.message, true);
   }
 }
 
 function openInspector(idx) {
-  selected = items[idx];
+  selected = posts[idx];
   document.getElementById('inspector').classList.remove('hidden');
   document.getElementById('inspTitle').textContent = `${selected.name} (${selected.status})`;
   document.getElementById('inspCaption').value = selected.caption;
   document.getElementById('inspFeedback').value = '';
   document.getElementById('btnApprove').style.display = selected.status === 'APPROVED' ? 'none' : 'inline-block';
-  const box = document.getElementById('inspSlides');
-  box.innerHTML = selected.slideUrls.map(u => `<img src="${u}" style="height:180px;border-radius:6px;" />`).join('');
+  document.getElementById('inspSlides').innerHTML = selected.slides.map(u => `<img src="${u}?_t=${Date.now()}" style="height:180px;border-radius:6px;" />`).join('');
 }
 
-async function putFile(path, b64Content, message, sha = null) {
-  const body = { message, content: b64Content };
-  if (sha) body.sha = sha;
-  return gh(`contents/${path}`, { method: 'PUT', body: JSON.stringify(body) });
-}
-
-async function delFile(path, sha, message) {
-  return gh(`contents/${path}`, { method: 'DELETE', body: JSON.stringify({ message, sha }) });
+async function postJson(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  return res.json();
 }
 
 async function saveCaptionOnly() {
@@ -232,87 +132,33 @@ async function saveCaptionOnly() {
   const text = document.getElementById('inspCaption').value;
   const fb = document.getElementById('inspFeedback').value.trim();
   const full = fb ? `${text}\n\n[FEEDBACK: ${fb}]` : text;
-  const b64 = btoa(unescape(encodeURIComponent(full)));
-  const targetTxt = selected.txtPath || (selected.type === 'dir' ? `${selected.path}/caption.txt` : selected.path.replace('.jpg', '.txt'));
-  await putFile(targetTxt, b64, `Update caption for ${selected.name}`, selected.txtSha);
-  setStatus(`Saved edit for ${selected.name}`);
+  setStatus('Saving caption...');
+  await postJson('/local/caption', { relPath: selected.relPath, caption: full });
   loadAll();
 }
 
 async function approveSelected() {
-  if (!selected || selected.status === 'APPROVED') return;
-  setStatus(`Approving ${selected.name}...`);
-  const caption = document.getElementById('inspCaption').value;
-  const capB64 = btoa(unescape(encodeURIComponent(caption)));
-  if (selected.type === 'file') {
-    const imgBlob = await gh(`git/blobs/${selected.sha}`);
-    await putFile(`approved/${selected.name}`, imgBlob.content.replace(/\n/g, ''), `Approve ${selected.name}`);
-    await putFile(`approved/${selected.name.replace('.jpg', '.txt')}`, capB64, `Approve caption ${selected.name}`);
-    await delFile(selected.path, selected.sha, `Remove ${selected.name} from pending`);
-    if (selected.txtPath) await delFile(selected.txtPath, selected.txtSha, `Remove caption from pending`);
-  } else {
-    for (const s of selected.slides) {
-      const b = await gh(`git/blobs/${s.sha}`);
-      await putFile(`approved/${selected.name}/${s.name}`, b.content.replace(/\n/g, ''), `Approve slide ${s.name}`);
-      await delFile(s.path, s.sha, `Clean pending slide`);
-    }
-    await putFile(`approved/${selected.name}/caption.txt`, capB64, `Approve carousel caption`);
-    if (selected.txtPath) await delFile(selected.txtPath, selected.txtSha, `Clean pending caption`);
-  }
+  if (!selected) return;
+  setStatus('Approving & pushing to GitHub...');
+  await postJson('/local/approve', { relPath: selected.relPath, caption: document.getElementById('inspCaption').value });
   document.getElementById('inspector').classList.add('hidden');
   loadAll();
 }
 
 async function rejectSelected() {
   if (!selected) return;
-  setStatus(`Rejecting ${selected.name}...`);
-  if (selected.type === 'file') {
-    await delFile(selected.path, selected.sha, `Reject ${selected.name}`);
-    if (selected.txtPath) await delFile(selected.txtPath, selected.txtSha, `Reject caption`);
-  } else {
-    for (const s of selected.slides) await delFile(s.path, s.sha, `Reject slide`);
-    if (selected.txtPath) await delFile(selected.txtPath, selected.txtSha, `Reject caption`);
-  }
+  setStatus('Rejecting...');
+  await postJson('/local/reject', { relPath: selected.relPath });
   document.getElementById('inspector').classList.add('hidden');
   loadAll();
 }
 
-async function loadPrompt() {
-  setStatus('Loading editorial brief...');
-  try {
-    const rootFiles = await gh('contents/');
-    const match = rootFiles.find(f => f.name.toLowerCase().includes('style_prompt'));
-    if (!match) {
-      promptSha = null;
-      promptTargetPath = 'style_prompt.txt';
-      const names = rootFiles.map(f => f.name).join(', ');
-      setStatus(`No style_prompt.txt in root yet (found: ${names}). Paste below and click Commit Updated Brief.`, true);
-      return;
-    }
-    promptTargetPath = match.path;
-    promptSha = match.sha;
-    document.getElementById('promptEditor').value = await fetchTextBlob(match.sha);
-    setStatus(`Loaded ${match.path}`);
-  } catch (err) {
-    setStatus(`Could not load style_prompt.txt (${err.message})`, true);
-  }
-}
-
 async function savePrompt() {
-  setStatus(`Saving ${promptTargetPath}...`);
-  try {
-    const b64 = btoa(unescape(encodeURIComponent(document.getElementById('promptEditor').value)));
-    const res = await putFile(promptTargetPath, b64, `Update ${promptTargetPath} from UI`, promptSha);
-    promptSha = res.content.sha;
-    setStatus(`Saved ${promptTargetPath} to GitHub!`);
-  } catch (err) {
-    setStatus(`Save failed (${err.message}).`, true);
-  }
+  setStatus('Saving & pushing brief...');
+  await postJson('/local/prompt', { prompt: document.getElementById('promptEditor').value });
+  setStatus('Saved & pushed style_prompt.txt!');
 }
 
-document.getElementById('ghOwner').value = cfg.owner || 'daniellealmond';
-document.getElementById('ghRepo').value = cfg.repo || 'ig-studio';
-document.getElementById('ghToken').value = cfg.token || '';
 loadAll();
 </script>
 </body>
