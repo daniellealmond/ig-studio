@@ -30,7 +30,7 @@ caffeinate -u -t 120 &
 CAFF_PID=$!
 sleep 1
 
-osascript << APPLESCRIPT
+RESULT=$(osascript << APPLESCRIPT
 tell application "Safari"
   activate
   if (count of windows) = 0 then make new document
@@ -39,7 +39,7 @@ end tell
 delay 6
 
 tell application "Safari"
-  set step1 to do JavaScript "
+  do JavaScript "
     (() => {
       const svg = document.querySelector('svg[aria-label=\"New post\"], svg[aria-label=\"Create\"]');
       if (svg) { (svg.closest('a, button, div[role=\"button\"]') || svg).click(); return 'clicked-svg'; }
@@ -48,7 +48,6 @@ tell application "Safari"
       return 'not-found';
     })();
   " in current tab of front window
-  log "Create step: " & step1
 end tell
 delay 2
 
@@ -63,14 +62,12 @@ end tell
 delay 2
 
 tell application "Safari"
-  set step2 to do JavaScript "
+  do JavaScript "
     (() => {
       const selBtn = [...document.querySelectorAll('button, div[role=\"button\"]')].find(e => e.textContent.includes('Select from computer'));
-      if (selBtn) { selBtn.click(); return 'opened-picker'; }
-      return 'no-picker-btn';
+      if (selBtn) selBtn.click();
     })();
   " in current tab of front window
-  log "Picker step: " & step2
 end tell
 delay 2
 
@@ -126,9 +123,10 @@ tell application "Safari"
 end tell
 delay 3
 APPLESCRIPT
+)
 
 printf "%s" "$CAPTION" | pbcopy
-osascript << APPLESCRIPT
+SHARED=$(osascript << APPLESCRIPT
 tell application "Safari"
   do JavaScript "
     (() => {
@@ -151,9 +149,20 @@ tell application "Safari"
   " in current tab of front window
 end tell
 delay 10
+tell application "Safari"
+  return do JavaScript "
+    document.body.innerText.includes('Post shared') || document.body.innerText.includes('Your post has been shared') ? 'CONFIRMED' : 'NOT_CONFIRMED';
+  " in current tab of front window
+end tell
 APPLESCRIPT
+)
 
 kill $CAFF_PID >/dev/null 2>&1 || true
+
+if [ "$SHARED" != "CONFIRMED" ]; then
+  echo "Upload did not reach confirmation screen ($SHARED). Leaving $NEXT_ITEM safely in approved/."
+  exit 1
+fi
 
 mkdir -p "$REPO_DIR/posted"
 if [[ "$NEXT_ITEM" == *_CAROUSEL ]]; then
@@ -166,4 +175,4 @@ fi
 git add -A
 git commit -m "Posted $NEXT_ITEM to Instagram"
 git push
-echo "Published $NEXT_ITEM!"
+echo "Published and confirmed $NEXT_ITEM!"
