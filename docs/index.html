@@ -40,11 +40,11 @@
 
 <div id="settingsBox" class="panel hidden">
   <label>GitHub Username / Owner</label>
-  <input id="ghOwner" placeholder="e.g. daniellealmond" />
+  <input id="ghOwner" value="daniellealmond" />
   <label style="display:block;margin-top:10px;">Repository Name</label>
   <input id="ghRepo" value="ig-studio" />
-  <label style="display:block;margin-top:10px;">Fine-Grained GitHub Token</label>
-  <input id="ghToken" type="password" placeholder="github_pat_..." />
+  <label style="display:block;margin-top:10px;">GitHub Token (optional inside Codespaces)</label>
+  <input id="ghToken" type="password" placeholder="Leave blank in Codespaces or paste github_pat_..." />
   <button class="btn" onclick="saveConfig()">Save & Load Grid</button>
 </div>
 
@@ -53,7 +53,7 @@
   <button class="tab" id="tabPrompt" onclick="switchTab('prompt')">Editorial Brief</button>
 </div>
 
-<div id="statusBar">Enter your GitHub username and token in Settings to load your grid.</div>
+<div id="statusBar">Connecting...</div>
 
 <div id="viewGrid">
   <div id="gridContainer" class="grid"></div>
@@ -101,7 +101,7 @@ function toggleSettings() {
 
 function saveConfig() {
   cfg = {
-    owner: clean(document.getElementById('ghOwner').value),
+    owner: clean(document.getElementById('ghOwner').value) || 'daniellealmond',
     repo: clean(document.getElementById('ghRepo').value) || 'ig-studio',
     token: clean(document.getElementById('ghToken').value)
   };
@@ -120,20 +120,18 @@ function switchTab(tab) {
 }
 
 async function gh(path, opts = {}) {
-  const owner = clean(cfg.owner);
+  const owner = clean(cfg.owner) || 'daniellealmond';
   const repo = clean(cfg.repo) || 'ig-studio';
   const token = clean(cfg.token);
   const sep = path.includes('?') ? '&' : '?';
   const base = `/api/repos/${owner}/${repo}/${path}`;
   const url = opts.method && opts.method !== 'GET' ? base : `${base}${sep}_t=${Date.now()}`;
-  const res = await fetch(url, {
-    ...opts,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github+json',
-      ...(opts.headers || {})
-    }
-  });
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    ...(opts.headers || {})
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(url, { ...opts, headers });
   if (!res.ok) {
     let detail = res.statusText;
     try { const j = await res.json(); detail = j.message || detail; } catch {}
@@ -184,12 +182,9 @@ async function loadFolder(folder, status) {
 }
 
 async function loadAll() {
-  if (!clean(cfg.owner) || !clean(cfg.token)) {
-    document.getElementById('settingsBox').classList.remove('hidden');
-    setStatus('Enter your GitHub username and token in Settings.');
-    return;
-  }
-  setStatus(`Connecting to ${clean(cfg.owner)}/${clean(cfg.repo)}...`);
+  const owner = clean(cfg.owner) || 'daniellealmond';
+  const repo = clean(cfg.repo) || 'ig-studio';
+  setStatus(`Connecting to ${owner}/${repo}...`);
   try {
     await gh('');
     const [approved, pending] = await Promise.all([loadFolder('approved', 'APPROVED'), loadFolder('pending', 'PENDING')]);
@@ -207,7 +202,7 @@ async function loadAll() {
     setStatus(items.length ? `Loaded ${items.length} post(s) (${approved.length} approved, ${pending.length} pending). Tap any tile to inspect.` : 'Connected! No posts in pending/ or approved/ yet.');
   } catch (err) {
     document.getElementById('settingsBox').classList.remove('hidden');
-    setStatus(`Connection failed (${err.message}). Check your GitHub username, repo name, and token.`, true);
+    setStatus(`Connection failed (${err.message}).`, true);
   }
 }
 
@@ -311,11 +306,11 @@ async function savePrompt() {
     promptSha = res.content.sha;
     setStatus(`Saved ${promptTargetPath} to GitHub!`);
   } catch (err) {
-    setStatus(`Save failed (${err.message}). Make sure token has Contents: Read and write.`, true);
+    setStatus(`Save failed (${err.message}).`, true);
   }
 }
 
-document.getElementById('ghOwner').value = cfg.owner || '';
+document.getElementById('ghOwner').value = cfg.owner || 'daniellealmond';
 document.getElementById('ghRepo').value = cfg.repo || 'ig-studio';
 document.getElementById('ghToken').value = cfg.token || '';
 loadAll();
