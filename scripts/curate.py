@@ -36,7 +36,6 @@ def get_photo_date(img_path: Path) -> datetime:
                     return datetime.strptime(val[:19], "%Y:%m:%d %H:%M:%S")
     except Exception:
         pass
-    # Fallback to filename prefix YYYY-MM-DD if present, else file mtime
     name = img_path.stem
     for fmt in ("%Y-%m-%d", "%Y%m%d"):
         try:
@@ -73,7 +72,6 @@ def call_gemini(img_bytes: bytes, style_prompt: str) -> dict:
 
 def apply_grade_and_crop_3x4(img: Image.Image, meta: dict, target_w=1080, target_h=1440) -> Image.Image:
     img = ImageOps.exif_transpose(img).convert("RGB")
-    # Exposure & contrast
     exp = float(meta.get("exposure", 0.0))
     con = float(meta.get("contrast", 1.0))
     warmth = float(meta.get("warmth", 0.0))
@@ -89,7 +87,6 @@ def apply_grade_and_crop_3x4(img: Image.Image, meta: dict, target_w=1080, target
         b = b.point(lambda i: max(0, min(255, i - shift)))
         img = Image.merge("RGB", (r, g, b))
 
-    # Center crop to 3:4 (1080x1440)
     return ImageOps.fit(img, (target_w, target_h), method=Image.Resampling.LANCZOS)
 
 
@@ -98,7 +95,7 @@ def make_diptych(img1: Image.Image, img2: Image.Image, meta1: dict, meta2: dict)
     right = apply_grade_and_crop_3x4(img2, meta2, target_w=534, target_h=1440)
     canvas = Image.new("RGB", (1080, 1440), (255, 255, 255))
     canvas.paste(left, (0, 0))
-    canvas.paste(right, (546, 0))  # 12px clean white gutter
+    canvas.paste(right, (546, 0))
     return canvas
 
 
@@ -111,7 +108,7 @@ def notify_phone(new_count: int):
     }
     if PAGES_URL:
         headers["Click"] = PAGES_URL
-    msg = f"{new_count} curated travel post{'s' if new_count > 1 else ''} added to your 3x3 preview grid. Tap to approve."
+    msg = f"{new_count} curated travel post{'s' if new_count > 1 else ''} added to your pending folder. Tap to review."
     req = urllib.request.Request(
         f"https://ntfy.sh/{NTFY_TOPIC}",
         data=msg.encode("utf-8"),
@@ -130,11 +127,13 @@ def main():
 
     style_prompt = PROMPT_FILE.read_text(encoding="utf-8") if PROMPT_FILE.exists() else ""
 
-    # Gather supported images & filter >= Aug 24, 2024
     exts = {".jpg", ".jpeg", ".png", ".webp"}
     candidates = []
-    for p in STAGING_DIR.iterdir():
-        if p.is_file() and p.suffix.lower() in exts:
+    search_files = list(STAGING_DIR.iterdir()) + [
+        p for p in Path(".").iterdir() if p.is_file()
+    ]
+    for p in search_files:
+        if p.suffix.lower() in exts:
             dt = get_photo_date(p)
             if dt < START_DATE:
                 print(f"Skipping pre-Aug-24-2024 photo: {p.name} ({dt.date()})")
@@ -142,12 +141,11 @@ def main():
                 continue
             candidates.append((dt, p))
 
-    # Chronological order (oldest first so backlog progresses in order)
     candidates.sort(key=lambda x: x[0])
     batch = candidates[:MAX_BATCH]
 
     if not batch:
-        print("No eligible photos in staging/ from Aug 24, 2024 onwards.")
+        print("No eligible photos found from Aug 24, 2024 onwards.")
         return
 
     keepers = []
@@ -176,7 +174,6 @@ def main():
         print("No keepers selected in this batch.")
         return
 
-    # Package keepers into SINGLE, DIPTYCH, or CAROUSEL posts
     created_posts = 0
     i = 0
     while i < len(keepers):
@@ -196,7 +193,6 @@ def main():
             i += 2
 
         elif fmt == "CAROUSEL":
-            # Group consecutive carousel-eligible shots taken within 36 hours
             group = [(dt, path, meta)]
             j = i + 1
             while j < len(keepers) and len(group) < 8:
@@ -218,7 +214,6 @@ def main():
                 created_posts += 1
                 i = j
             else:
-                # Fallback to SINGLE if fewer than 3 slides in cluster
                 with Image.open(ARCHIVE_RAW_DIR / path.name) as im:
                     out = apply_grade_and_crop_3x4(im, meta)
                     out.save(PENDING_DIR / f"{stamp}_SINGLE.jpg", format="JPEG", quality=92)
