@@ -7,5 +7,5 @@
       "onAutoForward": "openBrowser"
     }
   },
-  "postAttachCommand": "python3 -m http.server 8765 --directory docs"
+  "postAttachCommand": "python3 scripts/ui_server.py"
 }
