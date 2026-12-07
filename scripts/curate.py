@@ -5,6 +5,7 @@ import time
 import base64
 import shutil
 import urllib.request
+import urllib.error
 from datetime import datetime
 from pathlib import Path
 from PIL import Image, ImageEnhance, ImageOps, ExifTags
@@ -21,6 +22,12 @@ PROMPT_FILE = Path("style_prompt.txt")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
 PAGES_URL = os.environ.get("PAGES_URL", "").strip()
+
+MODELS = [
+    "gemini-3.1-flash-lite-preview",
+    "gemini-3-flash-preview",
+    "gemini-2.5-flash",
+]
 
 for d in (STAGING_DIR, PENDING_DIR, ARCHIVE_RAW_DIR):
     d.mkdir(parents=True, exist_ok=True)
@@ -58,16 +65,26 @@ def call_gemini(img_bytes: bytes, style_prompt: str) -> dict:
         ],
         "generationConfig": {"response_mime_type": "application/json"},
     }
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-        text = data["candidates"][0]["content"]["parts"][0]["text"]
-        return json.loads(text)
+    last_err = None
+    for model in MODELS:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                text = data["candidates"][0]["content"]["parts"][0]["text"]
+                return json.loads(text)
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="ignore")
+            last_err = f"{model} -> HTTP {e.code}: {err_body[:200]}"
+            if e.code == 404:
+                continue
+            raise RuntimeError(last_err)
+    raise RuntimeError(last_err or "All Gemini models returned 404")
 
 
 def apply_grade_and_crop_3x4(img: Image.Image, meta: dict, target_w=1080, target_h=1440) -> Image.Image:
@@ -160,6 +177,7 @@ def main():
                 decision = call_gemini(buf.getvalue(), style_prompt)
 
             if decision.get("keep"):
+                print(f"  -> Kept ({decision.get('format', 'SINGLE')}): {decision.get('caption', '')}")
                 keepers.append((dt, path, decision))
             else:
                 print(f"  -> Rejected: {path.name}")
