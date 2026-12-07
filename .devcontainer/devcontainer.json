@@ -1,0 +1,11 @@
+{
+  "name": "IG Studio Preview",
+  "forwardPorts": [8765],
+  "portsAttributes": {
+    "8765": {
+      "label": "IG Studio Grid",
+      "onAutoForward": "openBrowser"
+    }
+  },
+  "postAttachCommand": "python3 -m http.server 8765 --directory docs"
+}
