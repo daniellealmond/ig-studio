@@ -23,15 +23,30 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
 PAGES_URL = os.environ.get("PAGES_URL", "").strip()
 
-MODELS = [
-    "gemini-3-flash-preview",
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
+PREFERRED_MODELS = [
     "gemini-3.1-flash-lite-preview",
+    "gemini-3-flash-preview",
 ]
 
 for d in (STAGING_DIR, PENDING_DIR, ARCHIVE_RAW_DIR):
     d.mkdir(parents=True, exist_ok=True)
+
+
+def discover_flash_models() -> list:
+    models = list(PREFERRED_MODELS)
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}"
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            for m in data.get("models", []):
+                name = m.get("name", "").replace("models/", "")
+                methods = m.get("supportedGenerationMethods", [])
+                if "generateContent" in methods and "flash" in name and "image" not in name and "tts" not in name:
+                    if name not in models:
+                        models.append(name)
+    except Exception:
+        pass
+    return models
 
 
 def get_photo_date(img_path: Path) -> datetime:
@@ -53,7 +68,7 @@ def get_photo_date(img_path: Path) -> datetime:
     return datetime.fromtimestamp(img_path.stat().st_mtime)
 
 
-def call_gemini(img_bytes: bytes, style_prompt: str) -> dict:
+def call_gemini(img_bytes: bytes, style_prompt: str, models: list) -> dict:
     b64 = base64.b64encode(img_bytes).decode("utf-8")
     payload = {
         "contents": [
@@ -67,26 +82,28 @@ def call_gemini(img_bytes: bytes, style_prompt: str) -> dict:
         "generationConfig": {"response_mime_type": "application/json"},
     }
     last_err = None
-    for model in MODELS:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                text = data["candidates"][0]["content"]["parts"][0]["text"]
-                return json.loads(text)
-        except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="ignore")
-            last_err = f"{model} -> HTTP {e.code}: {err_body[:200]}"
-            if e.code in (404, 429, 500, 502, 503, 504):
-                print(f"  -> {model} unavailable (HTTP {e.code}), trying next model...")
-                time.sleep(2)
-                continue
-            raise RuntimeError(last_err)
+    for attempt in range(5):
+        for model in models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    text = data["candidates"][0]["content"]["parts"][0]["text"]
+                    return json.loads(text)
+            except urllib.error.HTTPError as e:
+                err_body = e.read().decode("utf-8", errors="ignore")
+                last_err = f"{model} -> HTTP {e.code}: {err_body[:180]}"
+                if e.code in (404, 429, 500, 502, 503, 504):
+                    continue
+                raise RuntimeError(last_err)
+        wait_sec = 5 * (attempt + 1)
+        print(f"  -> All Flash models temporarily busy, retrying in {wait_sec}s (attempt {attempt + 2}/5)...")
+        time.sleep(wait_sec)
     raise RuntimeError(last_err or "All Gemini models temporarily unavailable")
 
 
@@ -146,6 +163,8 @@ def main():
         return
 
     style_prompt = PROMPT_FILE.read_text(encoding="utf-8") if PROMPT_FILE.exists() else ""
+    models = discover_flash_models()
+    print(f"Available Flash models: {models}")
 
     exts = {".jpg", ".jpeg", ".png", ".webp"}
     candidates = []
@@ -177,7 +196,7 @@ def main():
                 thumb.thumbnail((768, 768))
                 buf = io.BytesIO()
                 thumb.save(buf, format="JPEG", quality=80)
-                decision = call_gemini(buf.getvalue(), style_prompt)
+                decision = call_gemini(buf.getvalue(), style_prompt, models)
 
             if decision.get("keep"):
                 print(f"  -> Kept ({decision.get('format', 'SINGLE')}): {decision.get('caption', '')}")
