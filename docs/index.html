@@ -79,6 +79,7 @@ let cfg = JSON.parse(localStorage.getItem('ig_studio_cfg') || '{}');
 let items = [];
 let selected = null;
 let promptSha = null;
+let promptTargetPath = 'style_prompt.txt';
 
 function setStatus(msg, isErr = false) {
   const bar = document.getElementById('statusBar');
@@ -110,7 +111,11 @@ function switchTab(tab) {
 }
 
 async function gh(path, opts = {}) {
-  const res = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/${path}`, {
+  const sep = path.includes('?') ? '&' : '?';
+  const url = opts.method && opts.method !== 'GET'
+    ? `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/${path}`
+    : `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/${path}${sep}_t=${Date.now()}`;
+  const res = await fetch(url, {
     ...opts,
     headers: {
       Authorization: `Bearer ${cfg.token}`,
@@ -267,19 +272,36 @@ async function rejectSelected() {
 }
 
 async function loadPrompt() {
+  setStatus('Loading editorial brief...');
   try {
-    const f = await gh('contents/style_prompt.txt');
-    promptSha = f.sha;
-    document.getElementById('promptEditor').value = decodeURIComponent(escape(atob(f.content.replace(/\n/g, ''))));
+    const rootFiles = await gh('contents/');
+    const match = rootFiles.find(f => f.name.toLowerCase().includes('style_prompt'));
+    if (!match) {
+      promptSha = null;
+      promptTargetPath = 'style_prompt.txt';
+      const names = rootFiles.map(f => f.name).join(', ');
+      setStatus(`No style_prompt.txt in root yet (found: ${names}). Paste below and click Commit Updated Brief.`, true);
+      return;
+    }
+    promptTargetPath = match.path;
+    promptSha = match.sha;
+    document.getElementById('promptEditor').value = await fetchTextBlob(match.sha);
+    setStatus(`Loaded ${match.path}`);
   } catch (err) {
     setStatus(`Could not load style_prompt.txt (${err.message})`, true);
   }
 }
 
 async function savePrompt() {
-  const b64 = btoa(unescape(encodeURIComponent(document.getElementById('promptEditor').value)));
-  await putFile('style_prompt.txt', b64, 'Update style_prompt.txt from mobile UI', promptSha);
-  setStatus('Editorial brief updated!');
+  setStatus(`Saving ${promptTargetPath}...`);
+  try {
+    const b64 = btoa(unescape(encodeURIComponent(document.getElementById('promptEditor').value)));
+    const res = await putFile(promptTargetPath, b64, `Update ${promptTargetPath} from UI`, promptSha);
+    promptSha = res.content.sha;
+    setStatus(`Saved ${promptTargetPath} to GitHub!`);
+  } catch (err) {
+    setStatus(`Save failed (${err.message}). Make sure token has Contents: Read and write.`, true);
+  }
 }
 
 document.getElementById('ghOwner').value = cfg.owner || '';
