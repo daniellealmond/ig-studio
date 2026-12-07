@@ -1,0 +1,39 @@
+name: Daily Travel Curation
+
+on:
+  schedule:
+    - cron: '0 8 * * *' # Runs daily at 8:00 AM UTC
+  workflow_dispatch:     # Lets you click "Run workflow" manually in GitHub
+
+permissions:
+  contents: write
+
+jobs:
+  curate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Pillow
+        run: pip install pillow
+
+      - name: Run Gemini Travel Curator
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          PAGES_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+        run: python scripts/curate.py
+
+      - name: Commit curated grid posts
+        run: |
+          git config user.name "IG Studio Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add staging pending processed_raw
+          git diff --staged --quiet || git commit -m "Curate new travel batch"
+          git push
