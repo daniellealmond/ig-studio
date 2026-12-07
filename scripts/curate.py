@@ -24,9 +24,10 @@ NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
 PAGES_URL = os.environ.get("PAGES_URL", "").strip()
 
 MODELS = [
-    "gemini-3.1-flash-lite-preview",
     "gemini-3-flash-preview",
     "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-3.1-flash-lite-preview",
 ]
 
 for d in (STAGING_DIR, PENDING_DIR, ARCHIVE_RAW_DIR):
@@ -81,10 +82,12 @@ def call_gemini(img_bytes: bytes, style_prompt: str) -> dict:
         except urllib.error.HTTPError as e:
             err_body = e.read().decode("utf-8", errors="ignore")
             last_err = f"{model} -> HTTP {e.code}: {err_body[:200]}"
-            if e.code == 404:
+            if e.code in (404, 429, 500, 502, 503, 504):
+                print(f"  -> {model} unavailable (HTTP {e.code}), trying next model...")
+                time.sleep(2)
                 continue
             raise RuntimeError(last_err)
-    raise RuntimeError(last_err or "All Gemini models returned 404")
+    raise RuntimeError(last_err or "All Gemini models temporarily unavailable")
 
 
 def apply_grade_and_crop_3x4(img: Image.Image, meta: dict, target_w=1080, target_h=1440) -> Image.Image:
