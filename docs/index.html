@@ -85,6 +85,10 @@ let selected = null;
 let promptSha = null;
 let promptTargetPath = 'style_prompt.txt';
 
+function clean(s) {
+  return (s || '').replace(/[\r\n\t\s]+/g, '');
+}
+
 function setStatus(msg, isErr = false) {
   const bar = document.getElementById('statusBar');
   bar.textContent = msg;
@@ -97,9 +101,9 @@ function toggleSettings() {
 
 function saveConfig() {
   cfg = {
-    owner: document.getElementById('ghOwner').value.trim(),
-    repo: document.getElementById('ghRepo').value.trim() || 'ig-studio',
-    token: document.getElementById('ghToken').value.trim()
+    owner: clean(document.getElementById('ghOwner').value),
+    repo: clean(document.getElementById('ghRepo').value) || 'ig-studio',
+    token: clean(document.getElementById('ghToken').value)
   };
   localStorage.setItem('ig_studio_cfg', JSON.stringify(cfg));
   document.getElementById('settingsBox').classList.add('hidden');
@@ -116,14 +120,17 @@ function switchTab(tab) {
 }
 
 async function gh(path, opts = {}) {
+  const owner = clean(cfg.owner);
+  const repo = clean(cfg.repo) || 'ig-studio';
+  const token = clean(cfg.token);
   const sep = path.includes('?') ? '&' : '?';
   const url = opts.method && opts.method !== 'GET'
-    ? `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/${path}`
-    : `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/${path}${sep}_t=${Date.now()}`;
+    ? `https://api.github.com/repos/${owner}/${repo}/${path}`
+    : `https://api.github.com/repos/${owner}/${repo}/${path}${sep}_t=${Date.now()}`;
   const res = await fetch(url, {
     ...opts,
     headers: {
-      Authorization: `Bearer ${cfg.token}`,
+      Authorization: `token ${token}`,
       Accept: 'application/vnd.github+json',
       ...(opts.headers || {})
     }
@@ -177,13 +184,13 @@ async function loadFolder(folder, status) {
   }
 }
 
-async function loadAll(retry = true) {
-  if (!cfg.owner || !cfg.token) {
+async function loadAll() {
+  if (!clean(cfg.owner) || !clean(cfg.token)) {
     document.getElementById('settingsBox').classList.remove('hidden');
     setStatus('Enter your GitHub username and token in Settings.');
     return;
   }
-  setStatus(`Connecting to ${cfg.owner}/${cfg.repo}...`);
+  setStatus(`Connecting to ${clean(cfg.owner)}/${clean(cfg.repo)}...`);
   try {
     await gh('');
     const [approved, pending] = await Promise.all([loadFolder('approved', 'APPROVED'), loadFolder('pending', 'PENDING')]);
@@ -200,12 +207,8 @@ async function loadAll(retry = true) {
     });
     setStatus(items.length ? `Loaded ${items.length} post(s) (${approved.length} approved, ${pending.length} pending). Tap any tile to inspect.` : 'Connected! No posts in pending/ or approved/ yet.');
   } catch (err) {
-    if (retry && err.message.includes('Failed to fetch')) {
-      setTimeout(() => loadAll(false), 1500);
-      return;
-    }
     document.getElementById('settingsBox').classList.remove('hidden');
-    setStatus(`Connection failed (${err.message}). Check your GitHub username, repo name, and token.`, true);
+    setStatus(`Connection failed (${err.message}). If using Safari, try Chrome or disable content blockers on this page.`, true);
   }
 }
 
