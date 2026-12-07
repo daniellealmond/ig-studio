@@ -2,8 +2,8 @@ name: Daily Travel Curation
 
 on:
   schedule:
-    - cron: '0 8 * * *' # Runs daily at 8:00 AM UTC
-  workflow_dispatch:     # Lets you click "Run workflow" manually in GitHub
+    - cron: '0 8 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -27,7 +27,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          PAGES_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          AGES_URL: "https://github.com/${{ github.repository }}/tree/main/pending"
         run: python scripts/curate.py
 
       - name: Commit curated grid posts
