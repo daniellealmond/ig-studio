@@ -5,7 +5,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 DOCS_DIR = Path(__file__).resolve().parent.parent / "docs"
-PORT = int(os.environ.get("PORT", 8765))
+PORT = int(os.environ.get("PORT", 8766))
+ENV_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
 
 
 class StudioHandler(SimpleHTTPRequestHandler):
@@ -22,9 +23,12 @@ class StudioHandler(SimpleHTTPRequestHandler):
             "Accept": "application/vnd.github+json",
             "User-Agent": "IG-Studio-Proxy",
         }
-        auth = self.headers.get("Authorization")
-        if auth:
-            headers["Authorization"] = auth
+        client_auth = (self.headers.get("Authorization") or "").strip()
+        if client_auth and not client_auth.endswith("undefined") and len(client_auth) > 15:
+            headers["Authorization"] = client_auth
+        elif ENV_TOKEN:
+            headers["Authorization"] = f"Bearer {ENV_TOKEN}"
+
         if body:
             headers["Content-Type"] = "application/json"
 
