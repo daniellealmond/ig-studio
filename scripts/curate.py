@@ -329,6 +329,7 @@ def main():
                 continue
             else:
                 shutil.copy2(ARCHIVE_RAW_DIR / path.name, CAROUSEL_POOL_DIR / path.name)
+                shutil.copy2(ARCHIVE_RAW_DIR / path.name, CAROUSEL_POOL_DIR / path.name)
                 pool_json = CAROUSEL_POOL_DIR / f"{path.stem}.json"
                 pool_json.write_text(
                     _json.dumps({"dt": dt.isoformat(), "filename": path.name, "meta": meta}),
