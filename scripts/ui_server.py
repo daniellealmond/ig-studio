@@ -1,3 +1,4 @@
+import re
 import threading
 GIT_LOCK = threading.Lock()
 import json
@@ -209,6 +210,30 @@ class StudioHandler(SimpleHTTPRequestHandler):
                 (folder / "caption.txt").write_text(first_cap, encoding="utf-8")
                 git_sync(f"Assemble carousel {folder.name}")
             return self._send_json(200, {"ok": True})
+
+                if self.path == "/local/reorder":
+            order = payload.get("order", [])
+            with GIT_LOCK:
+                for idx, item in enumerate(order):
+                    folder = ROOT / item.get("status", "pending")
+                    old_id = item.get("id", "")
+                    if not old_id:
+                        continue
+                    clean_name = re.sub(r"^\d{3}_", "", old_id)
+                    new_id = f"{idx+1:03d}_{clean_name}"
+                    if old_id == new_id:
+                        continue
+                    old_p = folder / old_id
+                    new_p = folder / new_id
+                    if old_p.exists():
+                        old_p.rename(new_p)
+                    if old_id.endswith(".jpg"):
+                        old_t = folder / (old_id[:-4] + ".txt")
+                        new_t = folder / (new_id[:-4] + ".txt")
+                        if old_t.exists():
+                            old_t.rename(new_t)
+                _git_sync("Reorder grid posts")
+            return self._json({"ok": True})
 
         if self.path == "/local/reject":
             rel = data["relPath"]
