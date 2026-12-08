@@ -1,3 +1,4 @@
+import math
 import os
 import io
 import json
@@ -107,25 +108,74 @@ def call_gemini(img_bytes: bytes, style_prompt: str, models: list) -> dict:
     raise RuntimeError(last_err or "All Gemini models temporarily unavailable")
 
 
+def straighten_image(img: Image.Image, deg: float) -> Image.Image:
+    deg = max(-5.0, min(5.0, float(deg or 0.0)))
+    if abs(deg) < 0.15:
+        return img
+    w, h = img.size
+    rad = math.radians(abs(deg))
+    cos_a, sin_a = math.cos(rad), math.sin(rad)
+    # Largest axis-aligned inner rectangle with original aspect ratio
+    scale = min(
+        w / (w * cos_a + h * sin_a),
+        h / (w * sin_a + h * cos_a),
+    )
+    rotated = img.rotate(deg, resample=Image.Resampling.BICUBIC, expand=False)
+    nw, nh = max(1, int(w * scale)), max(1, int(h * scale))
+    left = (w - nw) // 2
+    top = (h - nh) // 2
+    return rotated.crop((left, top, left + nw, top + nh))
+
+
+def smart_crop_aspect(img: Image.Image, target_w: int, target_h: int, focus_x: float = 0.5, focus_y: float = 0.5) -> Image.Image:
+    w, h = img.size
+    target_ratio = target_w / target_h
+    cur_ratio = w / h
+    fx = max(0.0, min(1.0, float(focus_x if focus_x is not None else 0.5)))
+    fy = max(0.0, min(1.0, float(focus_y if focus_y is not None else 0.5)))
+    if cur_ratio > target_ratio:
+        crop_w = int(round(h * target_ratio))
+        crop_h = h
+        cx = int(round(fx * w))
+        left = max(0, min(w - crop_w, cx - crop_w // 2))
+        top = 0
+    else:
+        crop_w = w
+        crop_h = int(round(w / target_ratio))
+        cy = int(round(fy * h))
+        left = 0
+        top = max(0, min(h - crop_h, cy - crop_h // 2))
+    cropped = img.crop((left, top, left + crop_w, top + crop_h))
+    return cropped.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
+
 def apply_grade_and_crop_3x4(img: Image.Image, meta: dict, target_w=1080, target_h=1440) -> Image.Image:
-    img = ImageOps.exif_transpose(img).convert("RGB")
-    exp = float(meta.get("exposure", 0.0))
-    con = float(meta.get("contrast", 1.0))
-    warmth = float(meta.get("warmth", 0.0))
-
-    if exp != 0.0:
-        img = ImageEnhance.Brightness(img).enhance(max(0.5, min(1.6, 1.0 + exp * 0.4)))
-    if con != 1.0:
-        img = ImageEnhance.Contrast(img).enhance(max(0.7, min(1.5, con)))
-    if warmth != 0.0:
+    img = straighten_image(img, meta.get("straighten_deg", 0.0))
+    exp = float(meta.get("exposure", 0.12) or 0.12)
+    warm = float(meta.get("warmth", 5) or 5)
+    con = float(meta.get("contrast", 1.05) or 1.05)
+    img = ImageEnhance.Brightness(img).enhance(max(0.6, min(1.5, 1.0 + exp * 0.35)))
+    img = ImageEnhance.Contrast(img).enhance(max(0.75, min(1.4, con)))
+    if abs(warm) > 0.5:
         r, g, b = img.split()
-        shift = int(max(-25, min(25, warmth * 1.2)))
-        r = r.point(lambda i: max(0, min(255, i + shift)))
-        b = b.point(lambda i: max(0, min(255, i - shift)))
+        r = r.point(lambda v: max(0, min(255, int(v + warm * 0.9))))
+        b = b.point(lambda v: max(0, min(255, int(v - warm * 0.6))))
         img = Image.merge("RGB", (r, g, b))
+    return smart_crop_aspect(
+        img,
+        target_w=target_w,
+        target_h=target_h,
+        focus_x=meta.get("focus_x", 0.5),
+        focus_y=meta.get("focus_y", 0.5),
+    )
 
-    return ImageOps.fit(img, (target_w, target_h), method=Image.Resampling.LANCZOS)
 
+def make_grid_pair_tiles(img: Image.Image, meta: dict) -> tuple[Image.Image, Image.Image]:
+    # Produces two seamless side-by-side 3:4 tiles (total 6:4 = 3:2) for adjacent profile grid slots
+    pano = apply_grade_and_crop_3x4(img, meta, target_w=2160, target_h=1440)
+    left_tile = pano.crop((0, 0, 1080, 1440))
+    right_tile = pano.crop((1080, 0, 2160, 1440))
+    return left_tile, right_tile
 
 def make_diptych(img1: Image.Image, img2: Image.Image, meta1: dict, meta2: dict) -> Image.Image:
     left = apply_grade_and_crop_3x4(img1, meta1, target_w=534, target_h=1440)
@@ -223,17 +273,16 @@ def main():
         stamp = dt.strftime("%Y%m%d_%H%M%S")
         caption = meta.get("caption", "").strip()
 
-        if fmt == "DIPTYCH" and i + 1 < len(keepers) and str(keepers[i + 1][2].get("format", "")).upper() == "DIPTYCH":
-            dt2, path2, meta2 = keepers[i + 1]
-            with Image.open(ARCHIVE_RAW_DIR / path.name) as im1, Image.open(ARCHIVE_RAW_DIR / path2.name) as im2:
-                out = make_diptych(im1, im2, meta, meta2)
-                out_name = f"{stamp}_DIPTYCH.jpg"
-                out.save(PENDING_DIR / out_name, format="JPEG", quality=92)
-                (PENDING_DIR / f"{stamp}_DIPTYCH.txt").write_text(caption, encoding="utf-8")
-            created_posts += 1
-            i += 2
-
-        elif fmt == "CAROUSEL":
+        if fmt == "GRID_PAIR":
+                left_tile, right_tile = make_grid_pair_tiles(im1, meta)
+                # Right tile posts first so when Left tile posts next, Left sits to the left of Right on the 3-col grid
+                right_tile.save(PENDING_DIR / f"{stamp}_PAIR_1_RIGHT.jpg", quality=94)
+                (PENDING_DIR / f"{stamp}_PAIR_1_RIGHT.txt").write_text(caption, encoding="utf-8")
+                left_tile.save(PENDING_DIR / f"{stamp}_PAIR_2_LEFT.jpg", quality=94)
+                (PENDING_DIR / f"{stamp}_PAIR_2_LEFT.txt").write_text(caption, encoding="utf-8")
+                i += 1
+                continue
+            elif fmt == "CAROUSEL":
             group = [(dt, path, meta)]
             j = i + 1
             while j < len(keepers) and len(group) < 8:
