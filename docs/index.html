@@ -161,6 +161,59 @@ async function savePrompt() {
 }
 
 loadAll();
+
+let dragSrcIdx = null;
+function attachGridDnD() {
+  const grid = document.getElementById("grid") || document.querySelector(".grid");
+  if (!grid) return;
+  const tiles = Array.from(grid.children);
+  tiles.forEach((tile, i) => {
+    tile.setAttribute("draggable", "true");
+    tile.style.cursor = "grab";
+    tile.querySelectorAll("img").forEach(img => img.setAttribute("draggable", "false"));
+    tile.ondragstart = (e) => {
+      dragSrcIdx = i;
+      tile.style.opacity = "0.45";
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", String(i));
+    };
+    tile.ondragend = () => {
+      tile.style.opacity = "1";
+      tiles.forEach(t => t.style.outline = "");
+    };
+    tile.ondragover = (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      tile.style.outline = "2px solid #3b82f6";
+    };
+    tile.ondragleave = () => {
+      tile.style.outline = "";
+    };
+    tile.ondrop = async (e) => {
+      e.preventDefault();
+      tile.style.outline = "";
+      const list = (typeof posts !== "undefined") ? posts : null;
+      if (dragSrcIdx === null || dragSrcIdx === i || !Array.isArray(list)) return;
+      const moved = list.splice(dragSrcIdx, 1)[0];
+      list.splice(i, 0, moved);
+      if (typeof renderGrid === "function") renderGrid();
+      await fetch("/local/reorder", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({order: list.map(p => ({id: p.id, status: p.status}))})
+      });
+      if (typeof loadState === "function") loadState();
+      else if (typeof refresh === "function") refresh();
+    };
+  });
+}
+const _gridObserver = new MutationObserver(() => attachGridDnD());
+window.addEventListener("DOMContentLoaded", () => {
+  const g = document.getElementById("grid") || document.querySelector(".grid");
+  if (g) _gridObserver.observe(g, {childList: true});
+  attachGridDnD();
+});
+
 </script>
 
 <style>
