@@ -1,10 +1,9 @@
-import pathlib
-from datetime import datetime
-import shutil
-import base64
 import json
 import os
+import pathlib
+import shutil
 import subprocess
+from datetime import datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -14,17 +13,17 @@ DOCS_DIR = ROOT_DIR / "docs"
 PORT = int(os.environ.get("PORT", 8768))
 
 
-
 def record_editorial_feedback(note: str, action: str = "REJECT"):
     note = (note or "").strip()
     if not note:
         return
-    mem = pathlib.Path("editorial_memory.txt") if "pathlib" in globals() else __import__("pathlib").Path("editorial_memory.txt")
+    mem = ROOT_DIR / "editorial_memory.txt"
     existing = mem.read_text("utf-8").splitlines() if mem.exists() else []
     entry = f"- [{action}] {note}"
     if entry not in existing:
         existing.append(entry)
         mem.write_text("\n".join(existing[-40:]) + "\n", encoding="utf-8")
+
 
 def git_sync(msg: str):
     try:
@@ -33,6 +32,29 @@ def git_sync(msg: str):
         subprocess.run(["git", "push"], cwd=ROOT_DIR, check=False)
     except Exception:
         pass
+
+
+def list_carousel_pool():
+    pool_dir = ROOT_DIR / "carousel_pool"
+    raw_dir = ROOT_DIR / "archive_raw"
+    if not pool_dir.exists():
+        return []
+    items = []
+    for jf in sorted(pool_dir.glob("*.json")):
+        try:
+            data = json.loads(jf.read_text("utf-8"))
+            fn = data.get("filename", "")
+            if (raw_dir / fn).exists():
+                items.append({
+                    "id": jf.stem,
+                    "dt": data.get("dt", ""),
+                    "filename": fn,
+                    "imgUrl": f"/repo/archive_raw/{fn}",
+                    "caption": data.get("meta", {}).get("caption", ""),
+                })
+        except Exception:
+            pass
+    return items
 
 
 class StudioHandler(SimpleHTTPRequestHandler):
@@ -49,7 +71,7 @@ class StudioHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/local/state"):
-            subprocess.run(["git", "pull", "--rebase"], cwd=ROOT_DIR, check=False)
+            subprocess.run(["git", "pull", "--rebase", "--autostash"], cwd=ROOT_DIR, check=False)
             posts = []
             for folder, status in [("approved", "APPROVED"), ("pending", "PENDING")]:
                 p = ROOT_DIR / folder
@@ -82,7 +104,7 @@ class StudioHandler(SimpleHTTPRequestHandler):
                             })
             prompt_file = ROOT_DIR / "style_prompt.txt"
             prompt_text = prompt_file.read_text("utf-8") if prompt_file.exists() else ""
-            return self._send_json(200, {"posts": posts, "prompt": prompt_text})
+            return self._send_json(200, {"posts": posts, "prompt": prompt_text, "pool": list_carousel_pool()})
 
         if self.path.startswith("/repo/"):
             rel = unquote(self.path[len("/repo/"):].split("?")[0])
@@ -133,6 +155,60 @@ class StudioHandler(SimpleHTTPRequestHandler):
                 src.rename(dest)
                 (dest / "caption.txt").write_text(data.get("caption", ""), encoding="utf-8")
             git_sync(f"Approve {src.name}")
+            return self._send_json(200, {"ok": True})
+
+        if self.path == "/local/hold":
+            rel = str(data.get("relPath") or "").lstrip("/")
+            src = ROOT_DIR / rel
+            if not src.exists() and rel:
+                src = ROOT_DIR / "pending" / Path(rel).name
+            if not src.exists():
+                return self._send_json(404, {"ok": False, "error": f"Not found: {rel}"})
+            pool_dir = ROOT_DIR / "carousel_pool"
+            pool_dir.mkdir(parents=True, exist_ok=True)
+            raw_dir = ROOT_DIR / "archive_raw"
+            raw_dir.mkdir(parents=True, exist_ok=True)
+            target_img = src if src.is_file() else next(sorted(src.glob("*.jpg")), None)
+            if not target_img or not target_img.exists():
+                return self._send_json(400, {"ok": False, "error": "No image found"})
+            dest_name = f"{src.stem}_{target_img.name}" if src.is_dir() else src.name
+            shutil.copy2(target_img, raw_dir / dest_name)
+            cap_file = (src / "caption.txt") if src.is_dir() else src.with_suffix(".txt")
+            cap = cap_file.read_text("utf-8").strip() if cap_file.exists() else ""
+            (pool_dir / f"{Path(dest_name).stem}.json").write_text(
+                json.dumps({"dt": datetime.now().isoformat(), "filename": dest_name, "meta": {"format": "CAROUSEL", "caption": cap}}),
+                encoding="utf-8",
+            )
+            if src.is_dir():
+                shutil.rmtree(src)
+            else:
+                src.unlink(missing_ok=True)
+                src.with_suffix(".txt").unlink(missing_ok=True)
+            git_sync(f"Hold {dest_name} for carousel")
+            return self._send_json(200, {"ok": True, "held": dest_name})
+
+        if self.path == "/local/assemble-carousel":
+            ids = data.get("ids", [])
+            pool_dir = ROOT_DIR / "carousel_pool"
+            raw_dir = ROOT_DIR / "archive_raw"
+            pend_dir = ROOT_DIR / "pending"
+            pend_dir.mkdir(parents=True, exist_ok=True)
+            chosen = [pool_dir / f"{i}.json" for i in ids if (pool_dir / f"{i}.json").exists()]
+            if len(chosen) >= 2:
+                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                folder = pend_dir / f"{stamp}_CAROUSEL"
+                folder.mkdir(parents=True, exist_ok=True)
+                first_cap = ""
+                for idx, jf in enumerate(chosen, start=1):
+                    info = json.loads(jf.read_text("utf-8"))
+                    if idx == 1:
+                        first_cap = info.get("meta", {}).get("caption", "")
+                    fn = info.get("filename", "")
+                    if (raw_dir / fn).exists():
+                        shutil.copy2(raw_dir / fn, folder / f"{idx:02d}.jpg")
+                    jf.unlink(missing_ok=True)
+                (folder / "caption.txt").write_text(first_cap, encoding="utf-8")
+                git_sync(f"Assemble carousel {folder.name}")
             return self._send_json(200, {"ok": True})
 
         if self.path == "/local/reject":
