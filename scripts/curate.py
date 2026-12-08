@@ -71,6 +71,11 @@ def get_photo_date(img_path: Path) -> datetime:
     return datetime.fromtimestamp(img_path.stat().st_mtime)
 
 
+def sanitize_emoji_caption(text: str) -> str:
+    cleaned = "".join(ch for ch in (text or "") if ord(ch) > 0x2600 or ch in ("\u200d", "\ufe0f"))
+    return cleaned.strip() or "✨"
+
+
 def call_gemini(img_bytes: bytes, style_prompt: str, models: list) -> dict:
     b64 = base64.b64encode(img_bytes).decode("utf-8")
     payload = {
@@ -284,10 +289,7 @@ def main():
         dt, path, meta = keepers[i]
         fmt = str(meta.get("format", "SINGLE")).upper()
         stamp = dt.strftime("%Y%m%d_%H%M%S")
-        caption = meta.get("caption", "").strip()
-
-        if fmt == "GRID_PAIR":
-            with Image.open(ARCHIVE_RAW_DIR / path.name) as im1:
+        caption = meta.get("caption": "1 to 4 aesthetic emojis ONLY (strictly NO words, NO city names, NO commentary, NO punctuation — e.g. 🥂✨ or 🏛️☀️🍝)"n(ARCHIVE_RAW_DIR / path.name) as im1:
                 left_tile, right_tile = make_grid_pair_tiles(im1, meta)
             # Right tile posts first so when Left tile posts next, Left sits to the left of Right on the 3-col grid
             right_tile.save(PENDING_DIR / f"{stamp}_PAIR_1_RIGHT.jpg", quality=94)
