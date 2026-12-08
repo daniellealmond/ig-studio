@@ -1,3 +1,5 @@
+import threading
+GIT_LOCK = threading.Lock()
 import json
 import os
 import pathlib
@@ -70,7 +72,8 @@ class StudioHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/local/state"):
-            subprocess.run(["git", "pull", "--rebase", "--autostash"], cwd=ROOT_DIR, check=False)
+            with GIT_LOCK:
+                subprocess.run(["git", "pull", "--rebase", "--autostash"], cwd=ROOT_DIR, check=False)
             posts = []
             for folder, status in [("approved", "APPROVED"), ("pending", "PENDING")]:
                 p = ROOT_DIR / folder
