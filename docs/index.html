@@ -83,6 +83,7 @@ function switchTab(tab) {
 }
 
 async function loadAll() {
+  if (typeof refreshCarouselPool === \"function\") refreshCarouselPool();
   setStatus('Syncing repository...');
   try {
     const res = await fetch('/local/state?_t=' + Date.now());
@@ -239,6 +240,24 @@ loadAll();
     selectedPoolIds.clear();
     loadAll();
   }
+  
+  async function refreshCarouselPool() {
+    try {
+      const res = await fetch("/local/state?t=" + Date.now());
+      const d = await res.json();
+      const pool = Array.isArray(d.pool) ? d.pool : [];
+      const pc = document.getElementById("poolCount");
+      const pg = document.getElementById("poolGrid");
+      if (pc) pc.textContent = pool.length;
+      if (pg) {
+        pg.innerHTML = !pool.length
+          ? "No photos waiting in carousel pool yet."
+          : pool.map(item => `<div onclick="togglePoolItem('${item.id}', this)" style="cursor:pointer;border-radius:8px;overflow:hidden;background:#0f1115;padding:4px;"><img src="${item.imgUrl}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;" /><div style="font-size:11px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.caption || item.filename}</div></div>`).join("");
+      }
+    } catch (e) {}
+  }
+  refreshCarouselPool();
+
   const origFetch = window.fetch;
   window.fetch = async function(...args) {
     const res = await origFetch.apply(this, args);
