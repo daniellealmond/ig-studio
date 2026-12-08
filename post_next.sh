@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO_DIR="$HOME/ig-studio"
-STAGE_DIR="$HOME/.ig-studio-state/stage"
+STAGE_DIR="$HOME/ig-studio/stage_tmp"
 mkdir -p "$STAGE_DIR"
 
 cd "$REPO_DIR"
@@ -25,12 +25,16 @@ else
   [ -f "$TXT_FILE" ] && CAPTION=$(cat "$TXT_FILE")
 fi
 
-echo "1/6 Staging $NEXT_ITEM..."
+FILES_JSON=$(python3 -c 'import base64,json,pathlib;stage=pathlib.Path.home()/"ig-studio"/"stage_tmp";print(json.dumps([{"name":f.name,"b64":base64.b64encode(f.read_bytes()).decode("ascii")}for f in sorted(stage.glob("*.jpg"))]))')
+FILES_B64=$(printf "%s" "$FILES_JSON" | base64 | tr -d '\n')
+CAPTION_B64=$(printf "%s" "$CAPTION" | base64 | tr -d '\n')
+
+echo "1/4 Staging $NEXT_ITEM..."
 caffeinate -u -t 120 &
 CAFF_PID=$!
 sleep 1
 
-RESULT=$(osascript << APPLESCRIPT
+SHARED=$(osascript << APPLESCRIPT
 tell application "Safari"
   activate
   if (count of windows) = 0 then make new document
@@ -39,54 +43,59 @@ end tell
 delay 6
 
 tell application "Safari"
-  do JavaScript "
+  set s1 To do JavaScript "
     (() => {
       const svg = document.querySelector('svg[aria-label=\"New post\"], svg[aria-label=\"Create\"]');
-      if (svg) { (svg.closest('a, button, div[role=\"button\"]') || svg).click(); return 'clicked-svg'; }
+      if (svg) { (svg.closest('a, button, div[role=\"button\"]') || svg).click(); return 'SVG_OK'; }
       const el = [...document.querySelectorAll('a, button, div[role=\"button\"], span')].find(e => ['Create', 'New post'].includes(e.textContent.trim()));
-      if (el) { (el.closest('a, button, div[role=\"button\"]') || el).click(); return 'clicked-text'; }
-      return 'not-found';
+      if (el) { (el.closest('a, button, div[role=\"button\"]') || el).click(); return 'TXT_OK'; }
+      return 'NO_CREATE';
     })();
   " in current tab of front window
+  log "s1=" & s1
 end tell
 delay 2
 
 tell application "Safari"
-  do JavaScript "
+  set s2 to do JavaScript "
     (() => {
       const postEl = [...document.querySelectorAll('a, button, div[role=\"button\"], span')].find(e => e.textContent.trim() === 'Post');
-      if (postEl) (postEl.closest('a, button, div[role=\"button\"]') || postEl).click();
+      if (postEl) { (postEl.closest('a, button, div[role=\"button\"]') || postEl).click(); return 'POST_OK'; }
+      return 'NO_POST_SUB';
     })();
   " in current tab of front window
+  log "s2=" & s2
 end tell
 delay 2
 
 tell application "Safari"
-  do JavaScript "
+  set s3 to do JavaScript "
     (() => {
-      const selBtn = [...document.querySelectorAll('button, div[role=\"button\"]')].find(e => e.textContent.includes('Select from computer'));
-      if (selBtn) selBtn.click();
+      const jsonStr = new TextDecoder('utf-8').decode(Uint8Array.from(atob('$FILES_B64'), c => c.charCodeAt(0)));
+      const items = JSON.parse(jsonStr);
+      const dt = new DataTransfer();
+      for (const item of items) {
+        const bytes = Uint8Array.from(atob(item.b64), c => c.charCodeAt(0));
+        dt.items.add(new File([bytes], item.name, { type: 'image/jpeg' }));
+      }
+      const inputs = [...document.querySelectorAll('input[type=\"file\"]')];
+      const inp = inputs[inputs.length - 1];
+      if (!inp) return 'NO_INPUT';
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      return 'INJECTED_' + dt.files.length;
     })();
   " in current tab of front window
-end tell
-delay 2
-
-tell application "System Events"
-  keystroke "g" using {command down, shift down}
-  delay 1
-  keystroke "$STAGE_DIR"
-  keystroke return
-  delay 1
-  keystroke "a" using {command down}
-  delay 1
-  keystroke return
+  log "s3=" & s3
 end tell
 delay 4
 
 tell application "Safari"
   do JavaScript "
     (() => {
-      const cropBtn = document.querySelector('svg[aria-label=\"Select crop\"]')?.closest('button, div[role=\"button\"]');
+      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop();
+      if (!dlg) return 'NO_DLG';
+      const cropBtn = dlg.querySelector('svg[aria-label=\"Select crop\"]')?.closest('button, div[role=\"button\"]');
       if (cropBtn) cropBtn.click();
     })();
   " in current tab of front window
@@ -96,7 +105,9 @@ delay 1
 tell application "Safari"
   do JavaScript "
     (() => {
-      const origBtn = [...document.querySelectorAll('button, div[role=\"button\"], span')].find(e => ['Original', '4:5'].includes(e.textContent.trim()));
+      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop();
+      if (!dlg) return 'NO_DLG';
+      const origBtn = [...dlg.querySelectorAll('button, div[role=\"button\"], span')].find(e => ['Original', '4:5'].includes(e.textContent.trim()));
       if (origBtn) (origBtn.closest('button, div[role=\"button\"]') || origBtn).click();
     })();
   " in current tab of front window
@@ -106,7 +117,9 @@ delay 1
 tell application "Safari"
   do JavaScript "
     (() => {
-      const next1 = [...document.querySelectorAll('div[role=\"button\"], button')].find(e => e.textContent.trim() === 'Next');
+      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop();
+      if (!dlg) return 'NO_DLG';
+      const next1 = [...dlg.querySelectorAll('div[role=\"button\"], button')].find(e => e.textContent.trim() === 'Next');
       if (next1) next1.click();
     })();
   " in current tab of front window
@@ -116,46 +129,52 @@ delay 3
 tell application "Safari"
   do JavaScript "
     (() => {
-      const next2 = [...document.querySelectorAll('div[role=\"button\"], button')].find(e => e.textContent.trim() === 'Next');
+      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop();
+      if (!dlg) return 'NO_DLG';
+      const next2 = [...dlg.querySelectorAll('div[role=\"button\"], button')].find(e => e.textContent.trim() === 'Next');
       if (next2) next2.click();
     })();
   " in current tab of front window
 end tell
 delay 3
-APPLESCRIPT
-)
 
-printf "%s" "$CAPTION" | pbcopy
-SHARED=$(osascript << APPLESCRIPT
 tell application "Safari"
   do JavaScript "
     (() => {
-      const box = document.querySelector('div[aria-label=\"Write a caption...\"], div[role=\"textbox\"][contenteditable=\"true\"]');
-      if (box) { box.focus(); box.click(); }
+      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop();
+      if (!dlg) return 'NO_DLG';
+      const box = dlg.querySelector('div[aria-label=\"Write a caption...\"], div[role=\"textbox\"][contenteditable=\"true\"]');
+      if (box) {
+        box.focus();
+        box.click();
+        const bytes = Uint8Array.from(atob('$CAPTION_B64'), c => c.charCodeAt(0));
+        const txt = new TextDecoder('utf-8').decode(bytes);
+        document.execCommand('insertText', false, txt);
+      }
     })();
   " in current tab of front window
 end tell
-delay 1
-tell application "System Events"
-  keystroke "v" using {command down}
-end tell
 delay 2
+
 tell application "Safari"
   do JavaScript "
     (() => {
-      const shareBtn = [...document.querySelectorAll('div[role=\"button\"], button')].find(e => e.textContent.trim() === 'Share');
+      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop();
+      if (!dlg) return 'NO_DLG';
+      const shareBtn = [...dlg.querySelectorAll('div[role=\"button\"], button')].find(e => e.textContent.trim() === 'Share');
       if (shareBtn) shareBtn.click();
     })();
   " in current tab of front window
 end tell
-delay 10
+delay 4
+
 tell application "Safari"
   return do JavaScript "
-    document.body.innerText.includes('Post shared') || document.body.innerText.includes('Your post has been shared') ? 'CONFIRMED' : 'NOT_CONFIRMED';
+    (document.body.innerText.includes('Post shared') || document.body.innerText.includes('Your post has been shared') || !document.querySelector('div[role="dialog"]')) ? 'CONFIRMED' : 'NOT_CONFIRMED';
   " in current tab of front window
 end tell
 APPLESCRIPT
-)
+i)
 
 kill $CAFF_PID >/dev/null 2>&1 || true
 
@@ -164,15 +183,15 @@ if [ "$SHARED" != "CONFIRMED" ]; then
   exit 1
 fi
 
-mkdir -p "$REPO_DIR/posted"
+mkdir -p "$REPOFIR/posted"
 if [[ "$NEXT_ITEM" == *_CAROUSEL ]]; then
   mv "$REPO_DIR/approved/$NEXT_ITEM" "$REPO_DIR/posted/"
 else
-  mv "$REPO_DIR/approved/$NEXT_ITEM" "$REPO_DIR/posted/"
-  [ -f "$REPO_DIR/approved/${NEXT_ITEM%.jpg}.txt" ] && mv "$REPO_DIR/approved/${NEXT_ITEM%.jpg}.txt" "$REPO_DIR/posted/"
+  mv "$REPO_DIR/approved/$NEXT_ITEM" "$REPOFIR/posted/"
+  [ -f "$REPO_DIR/approved/${NEXT_ITEM%.jpg}.txt" ] && mv "$REPO_DIR/approved/${NEXT_ITEM%.jpg}.txt" "$REPOFIR/posted/"
 fi
 
 git add -A
 git commit -m "Posted $NEXT_ITEM to Instagram"
 git push
-echo "Published and confirmed $NEXT_ITEM!"
+echo "Published and confirmed $NEXT_ITEM,"

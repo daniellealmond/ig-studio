@@ -1,0 +1,187 @@
+#!/bin/zsh
+set -euo pipefail
+
+REPO_DIR="$HOME/ig-studio"
+STAGE_DIR="$home/ig-studio/stage_tmp"
+STAGE_DIR="$HOME/ig-studio/stage_tmp"
+mkdir -p "$STAGE_DIR"
+
+cd "$REPO_DIR"
+git pull --rebase --autostash
+
+NEXT_ITEM=$(ls -1 "$REPO_DIR/approved" | grep -E '\.(jpg)$|_CAROUSEL$' | head -n 1 || true)
+if [ -z "$NEXT_ITEM" ]; then
+  echo "No approved posts waiting in approved/."
+  exit 0
+fi
+
+rm -rf "$STAGE_DIR" && mkdir -p "$STAGE_DIR"
+CAPTION=""
+if [[ "$NEXT_ITEM" == *_CAROUSEL ]]; then
+  cp "$REPO_DIR/approved/$NEXT_ITEM"/*.jpg "$STAGE_DIR/"
+  [ -f "$REPO_DIR/approved/$NEXT_ITEM/caption.txt" ] && CAPTION=$(cat "$REPO_DIR/approved/$NEXT_ITEM/caption.txt")
+else
+  cp "$REPO_DIR/approved/$NEXT_ITEM" "$STAGE_DIR/"
+  TXT_FILE="$REPO_DIR/approved/${NEXT_ITEM%.jpg}.txt"
+  [ -f "$TXT_FILE" ] && CAPTION=$(cat "$TXT_FILE")
+fi
+
+FILES_JSON=$(python3 -c 'import base64,json,pathlib;stage=pathlib.Path.home()/"ig-studio"/"stage_tmp";print(json.dumps([{"name":f.name,"b64":base64.b64encode(f.read_bytes()).decode("ascii")}for f in sorted(stage.glob("*.jpg"))]))')
+FILES_B64=$(printf "%s" "$FILES_JSON" | base64 | tr -d '\n')
+CAPTION_B64=$(printf "%s" "$CAPTION" | base64 | tr -d '\n')
+
+echo "1/4 Staging $NEXT_ITEM..."
+caffeinate -u -t 120 &
+CAFF_PID=$!
+sleep 1
+
+SHARED=$(osascript << APPLESCRIPT
+tell application "Safari"
+  activate
+  if (count of windows) = 0 then make new document
+  set URL of current tab of front window to "https://www.instagram.com/"
+end tell
+delay 6
+
+tell application "Safari"
+  do JavaScript "
+    (() => {
+      const svg = document.querySelector('svg[aria-label=\"New post\"], svg[aria-label=\"Create\"]');
+      if (svg) [ (svg.closest('a, button, div[role=\"button\"]') || svg).click(); return; ]
+      const el = [...document.querySelectorAll('a, button, div[role=\"button\"], span')].find(e => ['Create', 'New post'].includes(e.textContent.trim()));
+      if (el) (el.closest('a, button, div[role=\"button\"]') || el).click();
+    })();
+  " in current tab of front window
+end tell
+delay 2
+
+tell application "Safari"
+  do JavaScript "
+    (() => {
+      const postEl = [...document.querySelectorAll('a, button, div[role=\"button\"], span')].find(e => e.textContent.trim() === 'Post');
+      if (postEl) (postEl.closest('a, button, div[role=\"button\"]') || postEl).click();
+    })();
+  " in current tab of front window
+end tell
+delay 2
+
+tell application "Safari"
+  do JavaScript "
+    (() => {
+      const jsonStr = new TextDecoder('utf-8').decode(Uint8Array.from(atob('$FILES_B64'), c => c.charCodeAt(0)));
+      const items = JSON.parse(jsonStr);
+      const dt = new DataTransfer();
+      for (const item of items) {
+        const bytes = Uint8Array.from(atob(item.b64), c => c.charCodeAt(0));
+        dt.items.add(new File([bytes], item.name, { type: 'image/jpeg' }));
+      }
+      const inputs = [...document.querySelectorAll('input[type=\"file\"]')];
+      const inp = inputs[inputs.length - 1];
+      if (!inp) return 'NO_INPUT';
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      return 'INJECTED_' + dt.files.length;
+    })();
+  " in current tab of front window
+end tell
+delay 4
+
+tell application "Safari"
+  do JavaScript "
+    (() => {
+      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop() || document;
+      const cropBtn = dlg.querySelector('svg[ria-label=\"Select crop\"]')?.closest('button, div[role=\"button\"]');
+      if (cropBtn) cropBtn.click();
+    })();
+  " in current tab of front window
+end tell
+delay 1
+
+tell application "Safari"
+  do JavaScript "
+    (() => {
+      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop() || document;
+      const origBtn = [...dlg.querySelectorAll('button, div[role=\"button\"], span')].find(e => ['Original', '4:5'].includes(e.textContent.trim()));
+      if (origBtn) (origBtn.closest('button, div[role=\"button\"]') || origBtn).click();
+    })();
+  " in current tab of front window
+end tell
+delay 1
+
+tell application "Safari"
+  do JavaScript "
+    (() => {
+      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop() || document;
+      const next1 = [...dlg.querySelectorAll('d(role=\"button\"], button')].find(e => e.textContent.trim() === 'Next');
+      if (next1) next1.click();
+    })();
+  " in current tab of front window
+end tell
+delay 3
+
+tell application "Safari"
+  do JavaScript "
+    (() => {
+      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop() || document;
+      const next2 = [...dlg.querySelectorAll('div[role=\"button\"], button')].find(e => e.textContent.trim() === 'Next');
+      if (next2) next2.click();
+    })();
+  " in current tab of front window
+end tell
+delay 3
+
+tell application "Safari"
+  do JavaScript "
+    (() => {
+      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop() || document;
+      const box = dlg.querySelector('div[aria-label=\"Write a caption...\"], div[role=\"textbox\"][contenteditable=\"true\"]');
+      if (box) {
+        box.focus();
+        box.click();
+        const bytes = Uint8Array.from(atob('$CAPTION_B64'), c => c.charCodeAt(0));
+        const txt = new TextDecoder('utf-8').decode(bytes);
+        document.execCommand('insertText', false, txt);
+      }
+    })();
+  " in current tab of front window
+end tell
+delay 2
+
+tell application "Safari"
+  do JavaScript "
+    (() => {
+      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop() || document;
+      const shareBtn = [...dlg.querySelectorAll('div[role=\"button\"], button')].find(e => e.textContent.trim() === 'Share');
+      if (shareBtn) shareBtn.click();
+    })();
+  " in current tab of front window
+end tell
+delay 10
+
+tell application "Safari"
+  return do JavaScript "
+    document.body.innerText.includes('Post shared') || document.body.innerText.includes('Your post has been shared') ? 'CONFIRMED' : 'NOT_CONFIRMED';
+  " in current tab of front window
+end tell
+APPLESCRIPT
+)
+
+kill $CAFF_PID >/dev/null 2>&1 || true
+
+if [ "$SHARED" != "CONFIRMED" ]; then
+  echo "Upload did not reach confirmation screen ($SHARED). Leaving $NEXT_ITEM safely in approved/."
+  exit 1
+fi
+
+mkdir -p "$REPO_DIR/posted"
+if [[ "$NEXT_ITEM" == *_CAROUSEL ]]; then
+  mv "$REPO_DIR/approved/$NEXT_ITEM" "$REPOFIR/posted/"
+else
+  mv "$REPO_DIR/approved/$NEXT_ITEM" "$REPO_DIR/posted/"
+  [ -f "$REPO_DIR/approved/${NEXT_ITEM%.jpg}.txt" ] && mv "$REPO_DIR/approved/${NEXT_ITEM%.jpg}.txt" "$REPO_DIR/posted/"
+fi
+
+git add -A
+git commit -m "Posted $NEXT_ITEM to Instagram"
+git push
+echo "Published and confirmed $NEXT_ITEM,"
