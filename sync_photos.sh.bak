@@ -1,0 +1,44 @@
+#!/bin/zsh
+set -euo pipefail
+
+REPO_DIR="$HOME/ig-studio"
+STATE_DIR="$HOME/.ig-studio-state"
+SEEN_FILE="$STATE_DIR/exported_ids.txt"
+mkdir -p "$STATE_DIR" "$REPO_DIR/incoming"
+touch "$SEEN_FILE"
+
+cd "$REPOFIR"
+git pull --rebase --autostash
+
+osascript << 'APPLESCRIPT'
+on run
+  set startDate to date "Saturday, 24 August 2024 at 00:00:00"
+  set exportFolder to POSIX file "/Users/dalmond/ig-studio/incoming"
+  set seenFile to "/Users/dalmond/.ig-studio-state/exported_ids.txt"
+  set seenText to read POSIX file seenFile
+  set exportedCount to 0
+  with timeout of 600 seconds
+    tell application "Photos"
+      set recentItems to every media item whose date >= startDate
+      repeat with itemRef in recentItems
+        if exportedCount >= 15 then exit repeat
+        set itemId to id of itemRef
+        if seenText does not contain itemId then
+          export {itemRef} to exportFolder without using originals
+          do shell script "echo " & quoted form of itemId& " >> " & quoted form of seenFile
+          set exportedCount to exportedCount + 1
+        end if
+      end repeat
+    end tell
+  end timeout
+end run
+APPLESCRIPT
+
+git add incoming/
+if ! git diff --cached --quiet; then
+  git commit -m "Sync new Apple Photos to incoming/"
+  git push
+  echo "Synced and pushed new photos to GitHub."
+else
+  echo "No new photos to sync."
+fY

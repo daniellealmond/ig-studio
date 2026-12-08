@@ -170,7 +170,7 @@ delay 4
 
 tell application "Safari"
   return do JavaScript "
-    (document.body.innerText.includes('Post shared') || document.body.innerText.includes('Your post has been shared') || !document.querySelector('div[role="dialog"]')) ? 'CONFIRMED' : 'NOT_CONFIRMED';
+    ((document.body.innerText.includes(String.fromCharCode(80,111,115,116,32,115,104,97,114,101,100)) || !document.querySelector(String.fromCharCode(100,105,118,91,114,111,108,101,61,34,100,105,97,108,111,103,34,93))) ? String.fromCharCode(67,79,78,70,73,82,77,69,68) : String.fromCharCode(78,79,84,95,67,79,78,70,73,82,77,69,68);
   " in current tab of front window
 end tell
 APPLESCRIPT

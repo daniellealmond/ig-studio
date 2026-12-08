@@ -161,5 +161,47 @@ async function savePrompt() {
 
 loadAll();
 </script>
+
+<style>
+  #imgLightbox {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(0, 0, 0, 0.92);
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    cursor: zoom-out;
+  }
+  #imgLightbox.open { display: flex; }
+  #imgLightbox img {
+    max-width: 92vw;
+    max-height: 92vh;
+    border-radius: 12px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    object-fit: contain;
+  }
+  #inspector img { cursor: zoom-in; }
+</style>
+<div id="imgLightbox" onclick="this.classList.remove('open')">
+  <img id="imgLightboxTarget" src="" alt="Full size preview" />
+</div>
+<script>
+  document.addEventListener('click', function(e) {
+    const img = e.target.closest('#inspector img');
+    if (img && img.src) {
+      const lb = document.getElementById('imgLightbox');
+      document.getElementById('imgLightboxTarget').src = img.src;
+      lb.classList.add('open');
+    }
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      document.getElementById('imgLightbox')?.classList.remove('open');
+    }
+  });
+</script>
 </body>
+
 </html>
