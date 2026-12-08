@@ -36,7 +36,6 @@ def git_sync(msg: str):
 
 def list_carousel_pool():
     pool_dir = ROOT_DIR / "carousel_pool"
-    raw_dir = ROOT_DIR / "archive_raw"
     if not pool_dir.exists():
         return []
     items = []
@@ -44,12 +43,12 @@ def list_carousel_pool():
         try:
             data = json.loads(jf.read_text("utf-8"))
             fn = data.get("filename", "")
-            if (raw_dir / fn).exists():
+            if (pool_dir / fn).exists():
                 items.append({
                     "id": jf.stem,
                     "dt": data.get("dt", ""),
                     "filename": fn,
-                    "imgUrl": f"/repo/archive_raw/{fn}",
+                    "imgUrl": f"/repo/carousel_pool/{fn}",
                     "caption": data.get("meta", {}).get("caption", ""),
                 })
         except Exception:
@@ -166,13 +165,11 @@ class StudioHandler(SimpleHTTPRequestHandler):
                 return self._send_json(404, {"ok": False, "error": f"Not found: {rel}"})
             pool_dir = ROOT_DIR / "carousel_pool"
             pool_dir.mkdir(parents=True, exist_ok=True)
-            raw_dir = ROOT_DIR / "archive_raw"
-            raw_dir.mkdir(parents=True, exist_ok=True)
             target_img = src if src.is_file() else next(sorted(src.glob("*.jpg")), None)
             if not target_img or not target_img.exists():
                 return self._send_json(400, {"ok": False, "error": "No image found"})
             dest_name = f"{src.stem}_{target_img.name}" if src.is_dir() else src.name
-            shutil.copy2(target_img, raw_dir / dest_name)
+            shutil.copy2(target_img, pool_dir / dest_name)
             cap_file = (src / "caption.txt") if src.is_dir() else src.with_suffix(".txt")
             cap = cap_file.read_text("utf-8").strip() if cap_file.exists() else ""
             (pool_dir / f"{Path(dest_name).stem}.json").write_text(
@@ -190,7 +187,6 @@ class StudioHandler(SimpleHTTPRequestHandler):
         if self.path == "/local/assemble-carousel":
             ids = data.get("ids", [])
             pool_dir = ROOT_DIR / "carousel_pool"
-            raw_dir = ROOT_DIR / "archive_raw"
             pend_dir = ROOT_DIR / "pending"
             pend_dir.mkdir(parents=True, exist_ok=True)
             chosen = [pool_dir / f"{i}.json" for i in ids if (pool_dir / f"{i}.json").exists()]
@@ -204,8 +200,8 @@ class StudioHandler(SimpleHTTPRequestHandler):
                     if idx == 1:
                         first_cap = info.get("meta", {}).get("caption", "")
                     fn = info.get("filename", "")
-                    if (raw_dir / fn).exists():
-                        shutil.copy2(raw_dir / fn, folder / f"{idx:02d}.jpg")
+                    if (pool_dir / fn).exists():
+                        shutil.move(str(pool_dir / fn), str(folder / f"{idx:02d}.jpg"))
                     jf.unlink(missing_ok=True)
                 (folder / "caption.txt").write_text(first_cap, encoding="utf-8")
                 git_sync(f"Assemble carousel {folder.name}")

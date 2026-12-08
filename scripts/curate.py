@@ -276,7 +276,7 @@ def main():
     for jf in sorted(CAROUSEL_POOL_DIR.glob("*.json")):
         try:
             saved = _json.loads(jf.read_text("utf-8"))
-            img_p = ARCHIVE_RAW_DIR / saved["filename"]
+            img_p = CAROUSEL_POOL_DIR / saved["filename"]
             if img_p.exists():
                 keepers.append((datetime.fromisoformat(saved["dt"]), img_p, saved["meta"]))
         except Exception:
@@ -314,17 +314,21 @@ def main():
                 folder = PENDING_DIR / f"{stamp}_CAROUSEL"
                 folder.mkdir(parents=True, exist_ok=True)
                 for slide_idx, (_, s_path, s_meta) in enumerate(group, start=1):
-                    with Image.open(ARCHIVE_RAW_DIR / s_path.name) as im:
+                    src_img = (CAROUSEL_POOL_DIR / s_path.name) if (CAROUSEL_POOL_DIR / s_path.name).exists() else (ARCHIVE_RAW_DIR / s_path.name)
+                    with Image.open(src_img) as im:
                         slide = apply_grade_and_crop_3x4(im, s_meta)
                         slide.save(folder / f"{slide_idx:02d}.jpg", format="JPEG", quality=92)
                     pool_json = CAROUSEL_POOL_DIR / f"{s_path.stem}.json"
                     if pool_json.exists():
                         pool_json.unlink()
+                    if (CAROUSEL_POOL_DIR / s_path.name).exists():
+                        (CAROUSEL_POOL_DIR / s_path.name).unlink()
                 (folder / "caption.txt").write_text(caption, encoding="utf-8")
                 created_posts += 1
                 i = j
                 continue
             else:
+                shutil.copy2(ARCHIVE_RAW_DIR / path.name, CAROUSEL_POOL_DIR / path.name)
                 pool_json = CAROUSEL_POOL_DIR / f"{path.stem}.json"
                 pool_json.write_text(
                     _json.dumps({"dt": dt.isoformat(), "filename": path.name, "meta": meta}),
