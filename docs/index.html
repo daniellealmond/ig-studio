@@ -227,10 +227,11 @@ loadAll();
   }
   async function holdSelectedForCarousel() {
     if (!selected) return;
-    const r = await postJson('/local/hold', { relPath: selected.relPath });
-    if (!r || !r.ok) { alert('Hold failed: ' + JSON.stringify(r)); return; }
+    const rel = selected.relPath || selected.path || selected.file || '';
+    const r = await postJson('/local/hold', { relPath: rel });
+    if (!r || !r.ok) { alert('Hold error: ' + JSON.stringify(r)); return; }
     document.getElementById('inspector').classList.add('hidden');
-    loadAll();
+    await loadAll();
   }
   async function assemblePoolCarousel() {
     if (selectedPoolIds.size < 2) return;
