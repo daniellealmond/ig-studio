@@ -54,7 +54,7 @@
       <button class="btn approve" id="btnApprove" onclick="approveSelected()">Approve & Queue</button>
       <button class="btn" onclick="saveCaptionOnly()">Save Edit</button>
       <button class="btn danger" onclick="rejectSelected()">Reject</button>
-        <button type="button" onclick="holdSelectedForCarousel()" style="background:#6366f1;color:#fff;border:none;padding:10px 14px;border-radius:8px;font-weight:600;cursor:pointer;">Hold for Carousel</button>
+        <button type="button" onclick="holdSelectedForCarousel()" class="btn" style="background:#6366f1;color:#fff;padding:8px 14px;font-size:13px;">Hold for Carousel</button>
     </div>
   </div>
 </div>
@@ -227,7 +227,8 @@ loadAll();
   }
   async function holdSelectedForCarousel() {
     if (!selected) return;
-    await postJson('/local/hold', { relPath: selected.relPath });
+    const r = await postJson('/local/hold', { relPath: selected.relPath });
+    if (!r || !r.ok) { alert('Hold failed: ' + JSON.stringify(r)); return; }
     document.getElementById('inspector').classList.add('hidden');
     loadAll();
   }
