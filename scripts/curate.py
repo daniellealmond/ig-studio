@@ -215,6 +215,30 @@ def notify_phone(new_count: int):
         print(f"ntfy alert failed: {e}")
 
 
+
+def _dhash(img_path):
+    try:
+        with Image.open(img_path) as im:
+            g = im.convert("L").resize((9, 8))
+            px = list(g.getdata())
+            bits = 0
+            for row in range(8):
+                for col in range(8):
+                    bits = (bits << 1) | (1 if px[row*9 + col] > px[row*9 + col + 1] else 0)
+            return bits
+    except Exception:
+        return None
+
+def _is_visual_dup(img_path, known_hashes, max_dist=5):
+    h = _dhash(img_path)
+    if h is None:
+        return False
+    for kh in known_hashes:
+        if (h ^ kh).bit_count() <= max_dist:
+            return True
+    known_hashes.append(h)
+    return False
+
 def main():
     if not GEMINI_API_KEY:
         print("Missing GEMINI_API_KEY")
@@ -258,6 +282,24 @@ def main():
             fresh_batch.append((dt, path))
     seen_file.write_text("\n".join(sorted(s for s in seen_stems if s)) + "\n", encoding="utf-8")
     batch = fresh_batch
+
+    known_hashes = []
+    for folder in ("pending", "approved", "carousel_pool", "processed_raw"):
+        fp = pathlib.Path(__file__).resolve().parent.parent / folder
+        if fp.exists():
+            for existing in fp.iterdir():
+                if existing.suffix.lower() in (".jpg", ".jpeg", ".png"):
+                    h = _dhash(existing)
+                    if h is not None:
+                        known_hashes.append(h)
+    deduped_batch = []
+    for dt, path in batch:
+        if _is_visual_dup(path, known_hashes):
+            print(f"Skipping visual duplicate {path.name}")
+            path.unlink(missing_ok=True)
+        else:
+            deduped_batch.append((dt, path))
+    batch = deduped_batch
 
     keepers = []
     for idx, (dt, path) in enumerate(batch):
