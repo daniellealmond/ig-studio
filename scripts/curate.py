@@ -17,6 +17,8 @@ API_DELAY_SEC = 12  # Safe pacing for free Gemini Flash tier
 
 STAGING_DIR = Path("staging")
 PENDING_DIR = Path("pending")
+CAROUSEL_POOL_DIR = Path("carousel_pool")
+CAROUSEL_POOL_DIR.mkdir(parents=True, exist_ok=True)
 ARCHIVE_RAW_DIR = Path("processed_raw")
 PROMPT_FILE = Path("style_prompt.txt")
 
@@ -265,6 +267,17 @@ def main():
         print("No keepers selected in this batch.")
         return
 
+    import json as _json
+    for jf in sorted(CAROUSEL_POOL_DIR.glob("*.json")):
+        try:
+            saved = _json.loads(jf.read_text("utf-8"))
+            img_p = ARCHIVE_RAW_DIR / saved["filename"]
+            if img_p.exists():
+                keepers.append((datetime.fromisoformat(saved["dt"]), img_p, saved["meta"]))
+        except Exception:
+            pass
+    keepers.sort(key=lambda x: x[0])
+
     created_posts = 0
     i = 0
     while i < len(keepers):
@@ -289,7 +302,7 @@ def main():
             j = i + 1
             while j < len(keepers) and len(group) < 8:
                 next_dt, next_path, next_meta = keepers[j]
-                if (next_dt - dt).total_seconds() <= 36 * 3600 and str(next_meta.get("format", "")).upper() in ("CAROUSEL", "SINGLE"):
+                if str(next_meta.get("format", "")).upper() in ("CAROUSEL", "SINGLE"):
                     group.append((next_dt, next_path, next_meta))
                     j += 1
                 else:
@@ -302,9 +315,22 @@ def main():
                     with Image.open(ARCHIVE_RAW_DIR / s_path.name) as im:
                         slide = apply_grade_and_crop_3x4(im, s_meta)
                         slide.save(folder / f"{slide_idx:02d}.jpg", format="JPEG", quality=92)
+                    pool_json = CAROUSEL_POOL_DIR / f"{s_path.stem}.json"
+                    if pool_json.exists():
+                        pool_json.unlink()
                 (folder / "caption.txt").write_text(caption, encoding="utf-8")
                 created_posts += 1
                 i = j
+                continue
+            else:
+                pool_json = CAROUSEL_POOL_DIR / f"{path.stem}.json"
+                pool_json.write_text(
+                    _json.dumps({"dt": dt.isoformat(), "filename": path.name, "meta": meta}),
+                    encoding="utf-8",
+                )
+                print(f"Held {path.name} in carousel_pool/ until another carousel photo arrives.")
+                i += 1
+                continue
             else:
                 with Image.open(ARCHIVE_RAW_DIR / path.name) as im:
                     out = apply_grade_and_crop_3x4(im, meta)
