@@ -1,6 +1,15 @@
+def _norm_ids(raw_lines):
+    out = set()
+    for line in raw_lines:
+        s = line.strip()
+        if s:
+            out.add(s)
+            out.add(s.split("/")[0])
+    return out
+
 import datetime, pathlib, shutil, sqlite3, tempfile
 
-seen = set((pathlib.Path.home() / ".ig-studio-state/exported_ids.txt").read_text().splitlines())
+seen = _norm_ids((pathlib.Path.home() / ".ig-studio-state/exported_ids.txt").read_text().splitlines())
 db = pathlib.Path.home() / "Pictures/Photos Library.photoslibrary/database/Photos.sqlite"
 tmp = pathlib.Path(tempfile.gettempdir()) / "photos_ro.sqlite"
 shutil.copy2(db, tmp)
