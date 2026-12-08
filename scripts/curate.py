@@ -331,13 +331,6 @@ def main():
                 print(f"Held {path.name} in carousel_pool/ until another carousel photo arrives.")
                 i += 1
                 continue
-            else:
-                with Image.open(ARCHIVE_RAW_DIR / path.name) as im:
-                    out = apply_grade_and_crop_3x4(im, meta)
-                    out.save(PENDING_DIR / f"{stamp}_SINGLE.jpg", format="JPEG", quality=92)
-                    (PENDING_DIR / f"{stamp}_SINGLE.txt").write_text(caption, encoding="utf-8")
-                created_posts += 1
-                i += 1
         else:
             with Image.open(ARCHIVE_RAW_DIR / path.name) as im:
                 out = apply_grade_and_crop_3x4(im, meta)
