@@ -34,3 +34,5 @@ AESTHETIC & COLOR DIRECTION:
 OUTPUT FORMAT:
 Return ONLY valid JSON:
 {"keep": true, "format": "SINGLE|CAROUSEL|GRID_PAIR", "straighten_deg": 0.0, "focus_x": 0.5, "focus_y": 0.5, "exposure": 0.15, "warmth": 6, "contrast": 1.05, "caption": "..."}
+
+CAPTION RULE: Output ONLY 2 to 4 thematically relevant emojis matching the landmark, mood, and setting (e.g. 🗼☁️🇫🇷 or ⛪✨🤍). Never include words, hashtags, numbers, or punctuation.
