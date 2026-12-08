@@ -202,6 +202,65 @@ loadAll();
     }
   });
 </script>
+
+<div id="poolSection" style="max-width:720px;margin:24px auto;padding:16px;background:#16181d;border:1px solid #2a2d36;border-radius:12px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+    <strong style="font-size:15px;">Carousel Holding Pool (<span id="poolCount">0</span>)</strong>
+    <button id="assemblePoolBtn" onclick="assemblePoolCarousel()" style="background:#3b82f6;color:#fff;border:none;padding:6px 12px;border-radius:8px;cursor:pointer;font-weight:600;display:none;">Assemble Selected into Carousel</button>
+  </div>
+  <div id="poolGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;color:#8e95a5;font-size:13px;">No photos waiting in carousel pool yet.</div>
+</div>
+<script>
+  const selectedPoolIds = new Set();
+  function togglePoolItem(id, el) {
+    if (selectedPoolIds.has(id)) {
+      selectedPoolIds.delete(id);
+      el.style.outline = 'none';
+    } else {
+      selectedPoolIds.add(id);
+      el.style.outline = '2px solid #3b82f6';
+    }
+    const btn = document.getElementById('assemblePoolBtn');
+    btn.style.display = selectedPoolIds.size >= 2 ? 'inline-block' : 'none';
+    btn.textContent = `Assemble Carousel (${selectedPoolIds.size} slides)`;
+  }
+  async function holdSelectedForCarousel() {
+    if (!selected) return;
+    await postJson('/local/hold', { relPath: selected.relPath });
+    document.getElementById('inspector').classList.add('hidden');
+    loadAll();
+  }
+  async function assemblePoolCarousel() {
+    if (selectedPoolIds.size < 2) return;
+    await postJson('/local/assemble-carousel', { ids: Array.from(selectedPoolIds) });
+    selectedPoolIds.clear();
+    loadAll();
+  }
+  const origFetch = window.fetch;
+  window.fetch = async function(...args) {
+    const res = await origFetch.apply(this, args);
+    if (typeof args[0] === 'string' && args[0].includes('/local/')) {
+      res.clone().json().then(d => {
+        if (d && Array.isArray(d.pool)) {
+          document.getElementById('poolCount').textContent = d.pool.length;
+          const pg = document.getElementById('poolGrid');
+          if (!d.pool.length) {
+            pg.innerHTML = 'No photos waiting in carousel pool yet.';
+          } else {
+            pg.innerHTML = d.pool.map(item => `
+              <div onclick="togglePoolItem('${item.id}', this)" style="cursor:pointer;border-radius:8px;overflow:hidden;background:#0f1115;padding:4px;">
+                <img src="${item.imgUrl}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;" />
+                <div style="font-size:11px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.caption || item.filename}</div>
+              </div>
+            `).join('');
+          }
+        }
+      }).catch(() => {});
+    }
+    return res;
+  };
+</script>
 </body>
+
 
 </html>
