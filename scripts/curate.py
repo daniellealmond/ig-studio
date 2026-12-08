@@ -245,6 +245,19 @@ def main():
         print("No eligible photos found from Aug 24, 2024 onwards.")
         return
 
+    seen_file = ROOT_DIR / "seen_photos.txt"
+    seen_stems = set(seen_file.read_text("utf-8").splitlines()) if seen_file.exists() else set()
+    fresh_batch = []
+    for dt, path in batch:
+        if path.stem in seen_stems:
+            print(f"Skipping already-seen {path.name}")
+            path.unlink(missing_ok=True)
+        else:
+            seen_stems.add(path.stem)
+            fresh_batch.append((dt, path))
+    seen_file.write_text("\n".join(sorted(s for s in seen_stems if s)) + "\n", encoding="utf-8")
+    batch = fresh_batch
+
     keepers = []
     for idx, (dt, path) in enumerate(batch):
         print(f"[{idx+1}/{len(batch)}] Evaluating {path.name} ({dt.strftime('%Y-%m-%d')})...")
