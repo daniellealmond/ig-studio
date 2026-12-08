@@ -11,6 +11,18 @@ DOCS_DIR = ROOT_DIR / "docs"
 PORT = int(os.environ.get("PORT", 8768))
 
 
+
+def record_editorial_feedback(note: str, action: str = "REJECT"):
+    note = (note or "").strip()
+    if not note:
+        return
+    mem = pathlib.Path("editorial_memory.txt") if "pathlib" in globals() else __import__("pathlib").Path("editorial_memory.txt")
+    existing = mem.read_text("utf-8").splitlines() if mem.exists() else []
+    entry = f"- [{action}] {note}"
+    if entry not in existing:
+        existing.append(entry)
+        mem.write_text("\n".join(existing[-40:]) + "\n", encoding="utf-8")
+
 def git_sync(msg: str):
     try:
         subprocess.run(["git", "add", "-A"], cwd=ROOT_DIR, check=False)
