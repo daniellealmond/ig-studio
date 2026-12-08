@@ -168,7 +168,8 @@ def main():
 
     exts = {".jpg", ".jpeg", ".png", ".webp"}
     candidates = []
-    search_files = list(STAGING_DIR.iterdir()) + [
+    incoming_files = list(Path("incoming").iterdir()) if Path("incoming").exists() else []
+    search_files = incoming_files + list(STAGING_DIR.iterdir()) + [
         p for p in Path(".").iterdir() if p.is_file()
     ]
     for p in search_files:
