@@ -83,6 +83,7 @@ function switchTab(tab) {
 }
 
 async function loadAll() {
+  try {
   if (typeof refreshCarouselPool === \"function\") refreshCarouselPool();
   setStatus('Syncing repository...');
   try {
@@ -145,6 +146,7 @@ async function approveSelected() {
   await postJson('/local/approve', { relPath: selected.relPath, caption: document.getElementById('inspCaption').value });
   document.getElementById('inspector').classList.add('hidden');
   loadAll();
+  } catch (err) { setStatus("Error: " + (err.message || err)); }
 }
 
 async function rejectSelected() {
