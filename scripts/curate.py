@@ -273,16 +273,18 @@ def main():
         stamp = dt.strftime("%Y%m%d_%H%M%S")
         caption = meta.get("caption", "").strip()
 
-            if fmt == "GRID_PAIR":
+        if fmt == "GRID_PAIR":
+            with Image.open(ARCHIVE_RAW_DIR / path.name) as im1:
                 left_tile, right_tile = make_grid_pair_tiles(im1, meta)
-                # Right tile posts first so when Left tile posts next, Left sits to the left of Right on the 3-col grid
-                right_tile.save(PENDING_DIR / f"{stamp}_PAIR_1_RIGHT.jpg", quality=94)
-                (PENDING_DIR / f"{stamp}_PAIR_1_RIGHT.txt").write_text(caption, encoding="utf-8")
-                left_tile.save(PENDING_DIR / f"{stamp}_PAIR_2_LEFT.jpg", quality=94)
-                (PENDING_DIR / f"{stamp}_PAIR_2_LEFT.txt").write_text(caption, encoding="utf-8")
-                i += 1
-                continue
-            elif fmt == "CAROUSEL":
+            # Right tile posts first so when Left tile posts next, Left sits to the left of Right on the 3-col grid
+            right_tile.save(PENDING_DIR / f"{stamp}_PAIR_1_RIGHT.jpg", quality=94)
+            (PENDING_DIR / f"{stamp}_PAIR_1_RIGHT.txt").write_text(caption, encoding="utf-8")
+            left_tile.save(PENDING_DIR / f"{stamp}_PAIR_2_LEFT.jpg", quality=94)
+            (PENDING_DIR / f"{stamp}_PAIR_2_LEFT.txt").write_text(caption, encoding="utf-8")
+            created_posts += 2
+            i += 1
+            continue
+        elif fmt == "CAROUSEL":
             group = [(dt, path, meta)]
             j = i + 1
             while j < len(keepers) and len(group) < 8:
@@ -293,7 +295,7 @@ def main():
                 else:
                     break
 
-            if len(group) >= 3:
+            if len(group) >= 2:
                 folder = PENDING_DIR / f"{stamp}_CAROUSEL"
                 folder.mkdir(parents=True, exist_ok=True)
                 for slide_idx, (_, s_path, s_meta) in enumerate(group, start=1):
