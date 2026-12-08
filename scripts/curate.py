@@ -245,7 +245,7 @@ def main():
         print("No eligible photos found from Aug 24, 2024 onwards.")
         return
 
-    seen_file = ROOT_DIR / "seen_photos.txt"
+    seen_file = Path(__file__).resolve().parent.parent / "seen_photos.txt"
     seen_stems = set(seen_file.read_text("utf-8").splitlines()) if seen_file.exists() else set()
     fresh_batch = []
     for dt, path in batch:
