@@ -290,6 +290,9 @@ def main():
         fmt = str(meta.get("format", "SINGLE")).upper()
         stamp = dt.strftime("%Y%m%d_%H%M%S")
         caption = sanitize_emoji_caption(meta.get("caption", ""))
+
+        if fmt == "GRID_PAIR":
+            with Image.open(ARCHIVE_RAW_DIR / path.name) as im1:
                 left_tile, right_tile = make_grid_pair_tiles(im1, meta)
             # Right tile posts first so when Left tile posts next, Left sits to the left of Right on the 3-col grid
             right_tile.save(PENDING_DIR / f"{stamp}_PAIR_1_RIGHT.jpg", quality=94)
