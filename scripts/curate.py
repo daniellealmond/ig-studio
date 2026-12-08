@@ -273,7 +273,7 @@ def main():
         stamp = dt.strftime("%Y%m%d_%H%M%S")
         caption = meta.get("caption", "").strip()
 
-        if fmt == "GRID_PAIR":
+            if fmt == "GRID_PAIR":
                 left_tile, right_tile = make_grid_pair_tiles(im1, meta)
                 # Right tile posts first so when Left tile posts next, Left sits to the left of Right on the 3-col grid
                 right_tile.save(PENDING_DIR / f"{stamp}_PAIR_1_RIGHT.jpg", quality=94)
