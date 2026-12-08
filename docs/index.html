@@ -162,24 +162,26 @@ async function savePrompt() {
 
 loadAll();
 
-let dragSrcIdx = null;
+
+
+let dragSrcTile = null;
 function attachGridDnD() {
   const grid = document.getElementById("grid") || document.querySelector(".grid");
   if (!grid) return;
   const tiles = Array.from(grid.children);
-  tiles.forEach((tile, i) => {
+  tiles.forEach((tile) => {
     tile.setAttribute("draggable", "true");
     tile.style.cursor = "grab";
     tile.querySelectorAll("img").forEach(img => img.setAttribute("draggable", "false"));
     tile.ondragstart = (e) => {
-      dragSrcIdx = i;
+      dragSrcTile = tile;
       tile.style.opacity = "0.45";
       e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", String(i));
+      e.dataTransfer.setData("text/plain", "tile");
     };
     tile.ondragend = () => {
       tile.style.opacity = "1";
-      tiles.forEach(t => t.style.outline = "");
+      Array.from(grid.children).forEach(t => t.style.outline = "");
     };
     tile.ondragover = (e) => {
       e.preventDefault();
@@ -192,18 +194,37 @@ function attachGridDnD() {
     tile.ondrop = async (e) => {
       e.preventDefault();
       tile.style.outline = "";
-      const list = (typeof posts !== "undefined") ? posts : null;
-      if (dragSrcIdx === null || dragSrcIdx === i || !Array.isArray(list)) return;
-      const moved = list.splice(dragSrcIdx, 1)[0];
-      list.splice(i, 0, moved);
-      if (typeof renderGrid === "function") renderGrid();
-      await fetch("/local/reorder", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({order: list.map(p => ({id: p.id, status: p.status}))})
-      });
-      if (typeof loadState === "function") loadState();
-      else if (typeof refresh === "function") refresh();
+      if (!dragSrcTile || dragSrcTile === tile) return;
+      const children = Array.from(grid.children);
+      const srcIdx = children.indexOf(dragSrcTile);
+      const dstIdx = children.indexOf(tile);
+      if (srcIdx < dstIdx) {
+        grid.insertBefore(dragSrcTile, tile.nextSibling);
+      } else {
+        grid.insertBefore(dragSrcTile, tile);
+      }
+      const order = Array.from(grid.children).map(el => {
+        const img = el.querySelector("img");
+        const src = img ? decodeURIComponent(img.getAttribute("src") || "") : "";
+        const m = src.match(/(pending|approved)\/([^/?#]+)/);
+        if (!m) return null;
+        let id = m[2];
+        if (m[2].endsWith("_CAROUSEL")) id = m[2];
+        else if (src.includes("_CAROUSEL/")) {
+          const cm = src.match(/(pending|approved)\/([^/]+_CAROUSEL)\//);
+          if (cm) id = cm[2];
+        }
+        return { status: m[1], id };
+      }).filter(Boolean);
+      if (order.length) {
+        await fetch("/local/reorder", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ order })
+        });
+        if (typeof loadState === "function") loadState();
+        else if (typeof refresh === "function") refresh();
+      }
     };
   });
 }
