@@ -66,6 +66,209 @@
 </div>
 
 <script>
+(function() {
+  const isPages = location.hostname.endsWith('github.io');
+  if (!isPages) return;
+  const OWNER = 'daniellealmond', REPO = 'ig-studio', BRANCH = 'main';
+  const origFetch = window.fetch.bind(window);
+
+  function getToken() {
+    let t = localStorage.getItem('ig_studio_gh_token') || '';
+    if (!t) {
+      t = prompt('Enter a GitHub Personal Access Token (with Contents read/write access) to save edits from GitHub Pages:') || '';
+      if (t.trim()) localStorage.setItem('ig_studio_gh_token', t.trim());
+    }
+    return t.trim();
+  }
+
+  async function ghApi(path, opts = {}, needAuth = false) {
+    const headers = Object.assign({ 'Accept': 'application/vnd.github+json' }, opts.headers || {});
+    const tok = needAuth ? getToken() : (localStorage.getItem('ig_studio_gh_token') || '');
+    if (tok) headers['Authorization'] = 'Bearer ' + tok;
+    const res = await origFetch('https://api.github.com/repos/' + OWNER + '/' + REPO + path, Object.assign({}, opts, { headers }));
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) localStorage.removeItem('ig_studio_gh_token');
+      throw new Error('GitHub API ' + res.status + ': ' + (await res.text()).slice(0, 140));
+    }
+    return res.json();
+  }
+
+  async function getFile(filePath) {
+    const data = await ghApi('/contents/' + encodeURI(filePath) + '?ref=' + BRANCH + '&_t=' + Date.now());
+    const bin = atob(data.content.replace(/\n/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { sha: data.sha, text: new TextDecoder().decode(bytes), b64: data.content.replace(/\n/g, '') };
+  }
+
+  async function putFile(filePath, contentB64, message, sha) {
+    const body = { message, content: contentB64, branch: BRANCH };
+    if (sha) body.sha = sha;
+    return ghApi('/contents/' + encodeURI(filePath), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }, true);
+  }
+
+  async function delFile(filePath, message, sha) {
+    return ghApi('/contents/' + encodeURI(filePath), {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, sha, branch: BRANCH })
+    }, true);
+  }
+
+  function strToB64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function rawUrl(relPath) {
+    return 'https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/' + encodeURI(relPath);
+  }
+
+  async function buildState() {
+    const treeData = await ghApi('/git/trees/' + BRANCH + '?recursive=1&_t=' + Date.now());
+    const blobs = (treeData.tree || []).filter(x => x.type === 'blob');
+    const txtMap = {};
+    for (const b of blobs) {
+      if (b.path.endsWith('.txt') && /^(pending|approved|carousel_pool)\//.test(b.path)) {
+        try { txtMap[b.path] = (await getFile(b.path)).text.trim(); } catch (e) {}
+      }
+    }
+    const posts = [];
+    const carouselDirs = new Set();
+    for (const b of blobs) {
+      const m = b.path.match(/^(approved|pending)\/([^/]+_CAROUSEL)\/([^/]+\.(?:jpg|jpeg|png|webp))$/i);
+      if (m) carouselDirs.add(m[1] + '/' + m[2]);
+    }
+    for (const dir of Array.from(carouselDirs).sort()) {
+      const [status, name] = dir.split('/');
+      const slides = blobs.filter(b => b.path.startsWith(dir + '/') && /\.(jpg|jpeg|png|webp)$/i.test(b.path)).map(b => b.path).sort();
+      if (!slides.length) continue;
+      const cap = txtMap[dir + '/caption.txt'] || txtMap[slides[0].replace(/\.[^.]+$/, '.txt')] || '';
+      posts.push({
+        id: name, filename: name, relPath: dir, status, isCarousel: true,
+        slideCount: slides.length, slides: slides.map(rawUrl), imgUrl: rawUrl(slides[0]), caption: cap
+      });
+    }
+    for (const b of blobs) {
+      const m = b.path.match(/^(approved|pending)\/([^/]+\.(?:jpg|jpeg|png|webp))$/i);
+      if (!m) continue;
+      const [_, status, fname] = m;
+      const capPath = b.path.replace(/\.[^.]+$/, '.txt');
+      posts.push({
+        id: fname, filename: fname, relPath: b.path, status, isCarousel: false,
+        slideCount: 1, slides: [rawUrl(b.path)], imgUrl: rawUrl(b.path), caption: txtMap[capPath] || ''
+      });
+    }
+    posts.sort((a, b) => (a.status === b.status ? a.filename.localeCompare(b.filename) : (a.status === 'approved' ? -1 : 1)));
+    const pool = [];
+    for (const b of blobs) {
+      const m = b.path.match(/^carousel_pool\/([^/]+\.(?:jpg|jpeg|png|webp))$/i);
+      if (!m) continue;
+      const capPath = b.path.replace(/\.[^.]+$/, '.txt');
+      pool.push({ id: m[1], filename: m[1], relPath: b.path, imgUrl: rawUrl(b.path), caption: txtMap[capPath] || '' });
+    }
+    let prompt = '';
+    try { prompt = (await getFile('style_prompt.txt')).text; } catch (e) {}
+    return { posts, pool, prompt };
+  }
+
+  async function moveAsset(oldRel, newRel, captionOverride) {
+    const treeData = await ghApi('/git/trees/' + BRANCH + '?recursive=1&_t=' + Date.now(), {}, true);
+    const blobs = (treeData.tree || []).filter(x => x.type === 'blob');
+    if (oldRel.endsWith('_CAROUSEL')) {
+      const files = blobs.filter(b => b.path.startsWith(oldRel + '/'));
+      for (const f of files) {
+        const gf = await getFile(f.path);
+        const dest = newRel + f.path.slice(oldRel.length);
+        let destSha; try { destSha = (await getFile(dest)).sha; } catch (e) {}
+        const content = (f.path.endsWith('caption.txt') && captionOverride !== undefined) ? strToB64(captionOverride) : gf.b64;
+        await putFile(dest, content, 'Move ' + f.path, destSha);
+        await delFile(f.path, 'Clean ' + f.path, gf.sha);
+      }
+    } else {
+      const gf = await getFile(oldRel);
+      let destSha; try { destSha = (await getFile(newRel)).sha; } catch (e) {}
+      await putFile(newRel, gf.b64, 'Move ' + oldRel, destSha);
+      await delFile(oldRel, 'Clean ' + oldRel, gf.sha);
+      const oldTxt = oldRel.replace(/\.[^.]+$/, '.txt');
+      const newTxt = newRel.replace(/\.[^.]+$/, '.txt');
+      let tf; try { tf = await getFile(oldTxt); } catch (e) {}
+      if (tf || captionOverride !== undefined) {
+        let dTxtSha; try { dTxtSha = (await getFile(newTxt)).sha; } catch (e) {}
+        const capStr = captionOverride !== undefined ? captionOverride : (tf ? tf.text : '');
+        await putFile(newTxt, strToB64(capStr), 'Update caption ' + newTxt, dTxtSha);
+        if (tf) await delFile(oldTxt, 'Clean ' + oldTxt, tf.sha);
+      }
+    }
+  }
+
+  window.fetch = async function(input, init) {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (!url.includes('/local/')) return origFetch(input, init);
+    const jsonResp = (obj) => new Response(JSON.stringify(obj), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const body = init && init.body ? JSON.parse(init.body) : {};
+
+    if (url.includes('/local/state')) {
+      return jsonResp(await buildState());
+    }
+    if (url.includes('/local/caption')) {
+      const rel = body.relPath;
+      const txtPath = rel.endsWith('_CAROUSEL') ? (rel + '/caption.txt') : rel.replace(/\.[^.]+$/, '.txt');
+      let sha; try { sha = (await getFile(txtPath)).sha; } catch (e) {}
+      await putFile(txtPath, strToB64(body.caption || ''), 'Update caption via Pages', sha);
+      return jsonResp({ ok: true });
+    }
+    if (url.includes('/local/approve')) {
+      const rel = body.relPath;
+      const dest = rel.replace(/^pending\//, 'approved/');
+      await moveAsset(rel, dest, body.caption);
+      return jsonResp({ ok: true });
+    }
+    if (url.includes('/local/reject')) {
+      const rel = body.relPath;
+      const treeData = await ghApi('/git/trees/' + BRANCH + '?recursive=1&_t=' + Date.now(), {}, true);
+      const targets = (treeData.tree || []).filter(b => b.type === 'blob' && (b.path === rel || b.path === rel.replace(/\.[^.]+$/, '.txt') || b.path.startsWith(rel + '/')));
+      for (const t of targets) {
+        const gf = await getFile(t.path);
+        await delFile(t.path, 'Reject ' + t.path, gf.sha);
+      }
+      return jsonResp({ ok: true });
+    }
+    if (url.includes('/local/hold')) {
+      const rel = body.relPath;
+      const name = rel.split('/').pop();
+      await moveAsset(rel, 'carousel_pool/' + name);
+      return jsonResp({ ok: true });
+    }
+    if (url.includes('/local/prompt')) {
+      let sha; try { sha = (await getFile('style_prompt.txt')).sha; } catch (e) {}
+      await putFile('style_prompt.txt', strToB64(body.prompt || ''), 'Update style prompt via Pages', sha);
+      return jsonResp({ ok: true });
+    }
+    if (url.includes('/local/reorder')) {
+      const order = body.order || [];
+      for (let i = 0; i < order.length; i++) {
+        const oldRel = order[i];
+        const parts = oldRel.split('/');
+        const folder = parts[0];
+        const base = parts[1].replace(/^\d{2}_/, '');
+        const newRel = folder + '/' + String(i + 1).padStart(2, '0') + '_' + base;
+        if (oldRel !== newRel) await moveAsset(oldRel, newRel);
+      }
+      return jsonResp({ ok: true });
+    }
+    return jsonResp({ ok: true });
+  };
+})();
+</script>
+
+<script>
 let posts = [];
 let selected = null;
 
