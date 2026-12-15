@@ -39,6 +39,105 @@
   <button class="tab" id="tabPrompt" onclick="switchTab('prompt')">Editorial Brief</button>
 </div>
 
+
+<div id="tumblrQueueBar" style="max-width:920px;margin:12px auto 16px;padding:14px 16px;background:#18181b;border:1px solid #27272a;border-radius:12px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#f4f4f5;">
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+    <strong style="font-size:14px;">Tumblr-Style Queue</strong>
+    <button id="qToggleBtn" onclick="toggleQueueActive()" style="padding:6px 12px;border-radius:8px;border:none;font-weight:600;cursor:pointer;background:#3f3f46;color:#fff;">Paused</button>
+    <span id="qNextSlot" style="font-size:12px;color:#a1a1aa;"></span>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;">
+    <label>Posts/day:
+      <select id="qPerDay" onchange="saveQueueCfg()" style="background:#27272a;color:#fff;border:1px solid #3f3f46;border-radius:6px;padding:4px 6px;">
+        <option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option>
+      </select>
+    </label>
+    <label>Window:
+      <select id="qStartHour" onchange="saveQueueCfg()" style="background:#27272a;color:#fff;border:1px solid #3f3f46;border-radius:6px;padding:4px 6px;"></select>
+      –
+      <select id="qEndHour" onchange="saveQueueCfg()" style="background:#27272a;color:#fff;border:1px solid #3f3f46;border-radius:6px;padding:4px 6px;"></select>
+    </label>
+    <button onclick="triggerPostNow()" style="padding:6px 11px;border-radius:8px;border:1px solid #3b82f6;background:#1d4ed8;color:#fff;font-weight:600;cursor:pointer;">Post Next on Mac</button>
+  </div>
+</div>
+<script>
+let qCfg = { active: false, postsPerDay: 2, startHour: 9, endHour: 21, postNow: false, lastPostedAt: '' };
+function initQueueSelects() {
+  const s = document.getElementById('qStartHour'), e = document.getElementById('qEndHour');
+  if (!s || s.options.length) return;
+  for (let h = 0; h < 24; h++) {
+    const lbl = String(h).padStart(2,'0') + ':00';
+    s.add(new Option(lbl, h));
+    e.add(new Option(lbl, h));
+  }
+}
+function computeSlotTimes(count) {
+  const slots = [];
+  if (!count) return slots;
+  const start = Number(qCfg.startHour || 9), end = Math.max(start + 1, Number(qCfg.endHour || 21));
+  const perDay = Math.max(1, Number(qCfg.postsPerDay || 2));
+  const stepHrs = (end - start) / perDay;
+  let cur = new Date();
+  cur.setMinutes(0, 0, 0);
+  if (cur.getHours() < start) cur.setHours(start);
+  else cur = new Date(cur.getTime() + stepHrs * 3600000);
+  for (let i = 0; i < count; i++) {
+    if (cur.getHours() >= end || cur.getHours() < start) {
+      cur.setDate(cur.getDate() + 1);
+      cur.setHours(start, 0, 0, 0);
+    }
+    const dayLbl = cur.toDateString() === new Date().toDateString() ? 'Today' : cur.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    slots.push(dayLbl + ' ' + String(cur.getHours()).padStart(2,'0') + ':' + String(cur.getMinutes()).padStart(2,'0'));
+    cur = new Date(cur.getTime() + stepHrs * 3600000);
+  }
+  return slots;
+}
+function renderQueueBar() {
+  initQueueSelects();
+  const btn = document.getElementById('qToggleBtn');
+  btn.textContent = qCfg.active ? 'Active' : 'Paused';
+  btn.style.background = qCfg.active ? '#16a34a' : '#3f3f46';
+  document.getElementById('qPerDay').value = String(qCfg.postsPerDay || 2);
+  document.getElementById('qStartHour').value = String(qCfg.startHour ?? 9);
+  document.getElementById('qEndHour').value = String(qCfg.endHour ?? 21);
+  const queued = (typeof posts !== 'undefined' ? posts.filter(p => p.status === 'APPROVED') : []);
+  const slots = computeSlotTimes(queued.length);
+  document.getElementById('qNextSlot').textContent = !queued.length ? 'Queue empty' : (qCfg.active ? 'Next: ' + slots[0] : 'Paused (' + queued.length + ' waiting)');
+}
+async function loadQueueCfg() {
+  try {
+    const r = await fetch('./queue_config.json?_t=' + Date.now());
+    if (r.ok) qCfg = await r.json();
+  } catch (e) {}
+  renderQueueBar();
+}
+async function persistQueueCfg(msg) {
+  renderQueueBar();
+  const tok = localStorage.getItem('ig_studio_gh_token') || localStorage.getItem('gh_token') || '';
+  if (!tok) { alert('Enter your GitHub Token first so queue settings can save.'); return; }
+  const api = 'https://api.github.com/repos/daniellealmond/ig-studio/contents/docs/queue_config.json';
+  const headers = { 'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json' };
+  let sha;
+  const g = await fetch(api + '?_t=' + Date.now(), { headers });
+  if (g.ok) sha = (await g.json()).sha;
+  const content = btoa(unescape(encodeURIComponent(JSON.stringify(qCfg, null, 2))));
+  await fetch(api, { method: 'PUT', headers, body: JSON.stringify({ message: msg || 'Update Tumblr queue settings', content, sha }) });
+  if (typeof setStatus === 'function') setStatus(msg || 'Saved queue settings!');
+}
+function toggleQueueActive() { qCfg.active = !qCfg.active; persistQueueCfg(qCfg.active ? 'Queue activated' : 'Queue paused'); }
+function saveQueueCfg() {
+  qCfg.postsPerDay = Number(document.getElementById('qPerDay').value);
+  qCfg.startHour = Number(document.getElementById('qStartHour').value);
+  qCfg.endHour = Number(document.getElementById('qEndHour').value);
+  persistQueueCfg('Updated queue schedule');
+}
+function triggerPostNow() {
+  qCfg.postNow = true;
+  persistQueueCfg('Queued immediate Safari publish on MacBook (runs within ~15 min or next Mac wake)');
+}
+window.addEventListener('DOMContentLoaded', loadQueueCfg);
+</script>
+
 <div id="statusBar">Loading studio...</div>
 
 <div id="viewGrid">

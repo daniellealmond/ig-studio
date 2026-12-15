@@ -174,7 +174,7 @@ tell application "Safari"
   " in current tab of front window
 end tell
 APPLESCRIPT
-i)
+)
 
 kill $CAFF_PID >/dev/null 2>&1 || true
 
@@ -183,13 +183,44 @@ if [ "$SHARED" != "CONFIRMED" ]; then
   exit 1
 fi
 
-mkdir -p "$REPOFIR/posted"
+mkdir -p "$REPO_DIR/posted"
 if [[ "$NEXT_ITEM" == *_CAROUSEL ]]; then
   mv "$REPO_DIR/approved/$NEXT_ITEM" "$REPO_DIR/posted/"
 else
-  mv "$REPO_DIR/approved/$NEXT_ITEM" "$REPOFIR/posted/"
-  [ -f "$REPO_DIR/approved/${NEXT_ITEM%.jpg}.txt" ] && mv "$REPO_DIR/approved/${NEXT_ITEM%.jpg}.txt" "$REPOFIR/posted/"
+  mv "$REPO_DIR/approved/$NEXT_ITEM" "$REPO_DIR/posted/"
+  [ -f "$REPO_DIR/approved/${NEXT_ITEM%.jpg}.txt" ] && mv "$REPO_DIR/approved/${NEXT_ITEM%.jpg}.txt" "$REPO_DIR/posted/"
 fi
+
+
+python3 - <<'INNER'
+import pathlib, json
+RAW_BASE = "https://raw.githubusercontent.com/daniellealmond/ig-studio/main/"
+posts, pool = [], []
+for status_dir, status_label in (("approved", "APPROVED"), ("pending", "PENDING")):
+    base = pathlib.Path(status_dir)
+    if not base.exists(): continue
+    for item in sorted(base.iterdir()):
+        if item.name.startswith("."): continue
+        if item.is_dir() and item.name.endswith("_CAROUSEL"):
+            slides = sorted([f.as_posix() for f in item.iterdir() if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")])
+            if not slides: continue
+            cap = (item / "caption.txt").read_text(encoding="utf-8").strip() if (item / "caption.txt").exists() else ""
+            u, all_u = RAW_BASE + slides[0], [RAW_BASE + s for s in slides]
+            posts.append({"id": item.name, "filename": item.name, "name": item.name, "relPath": item.as_posix(), "path": item.as_posix(), "status": status_label, "folder": status_dir, "state": status_label, "approved": status_label == "APPROVED", "isApproved": status_label == "APPROVED", "isCarousel": True, "carousel": True, "slideCount": len(slides), "slides": all_u, "images": all_u, "imgUrl": u, "url": u, "img": u, "src": u, "image": u, "thumb": u, "caption": cap, "title": item.name, "label": item.name, "type": "carousel", "tags": [], "badges": [], "category": "", "notes": "", "date": ""})
+        elif item.is_file() and item.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+            cap = item.with_suffix(".txt").read_text(encoding="utf-8").strip() if item.with_suffix(".txt").exists() else ""
+            u = RAW_BASE + item.as_posix()
+            posts.append({"id": item.name, "filename": item.name, "name": item.name, "relPath": item.as_posix(), "path": item.as_posix(), "status": status_label, "folder": status_dir, "state": status_label, "approved": status_label == "APPROVED", "isApproved": status_label == "APPROVED", "isCarousel": False, "carousel": False, "slideCount": 1, "slides": [u], "images": [u], "imgUrl": u, "url": u, "img": u, "src": u, "image": u, "thumb": u, "caption": cap, "title": item.name, "label": item.name, "type": "single", "tags": [], "badges": [], "category": "", "notes": "", "date": ""})
+pool_dir = pathlib.Path("carousel_pool")
+if pool_dir.exists():
+    for item in sorted(pool_dir.iterdir()):
+        if item.is_file() and item.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+            cap = item.with_suffix(".txt").read_text(encoding="utf-8").strip() if item.with_suffix(".txt").exists() else ""
+            u = RAW_BASE + item.as_posix()
+            pool.append({"id": item.name, "filename": item.name, "name": item.name, "relPath": item.as_posix(), "imgUrl": u, "url": u, "img": u, "src": u, "image": u, "caption": cap})
+prompt = pathlib.Path("style_prompt.txt").read_text(encoding="utf-8") if pathlib.Path("style_prompt.txt").exists() else ""
+pathlib.Path("docs/state.json").write_text(json.dumps({"posts": posts, "pool": pool, "prompt": prompt}, indent=2), encoding="utf-8")
+INNER
 
 git add -A
 git commit -m "Posted $NEXT_ITEM to Instagram"
