@@ -310,6 +310,22 @@ function switchTab(tab) {
   document.getElementById('viewPrompt').classList.toggle('hidden', tab !== 'prompt');
 }
 
+function renderCurrentPosts() {
+  const grid = document.getElementById('gridContainer');
+  grid.innerHTML = '';
+  posts.forEach((item, idx) => {
+    const badge = item.name?.includes('CAROUSEL') ? `CAROUSEL (${item.slides.length})` : item.name?.includes('DIPTYCH') ? 'DIPTYCH' : 'SINGLE';
+    const div = document.createElement('div');
+    div.className = 'tile';
+    div.innerHTML = `<img src="${item.slides[0]}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' ? '<span class="status-dot">QUEUED</span>' : ''}`;
+    div.onclick = () => openInspector(idx);
+    grid.appendChild(div);
+  });
+  const appCount = posts.filter(p => p.status === 'APPROVED').length;
+  const penCount = posts.filter(p => p.status === 'PENDING').length;
+  setStatus(posts.length ? `Loaded ${posts.length} post(s) (${appCount} approved, ${penCount} pending). Tap any tile to inspect.` : 'Connected! No posts in pending/ or approved/ yet.');
+}
+
 async function loadAll() {
   setStatus('Syncing repository...');
   try {
@@ -377,10 +393,12 @@ async function approveSelected() {
 
 async function rejectSelected() {
   if (!selected) return;
-  setStatus('Rejecting...');
-  await postJson('/local/reject', { relPath: selected.relPath });
+  const target = selected;
+  setStatus('Rejecting ' + target.name + '...');
+  await postJson('/local/reject', { relPath: target.relPath });
+  posts = posts.filter(x => x.relPath !== target.relPath && x.name !== target.name);
   document.getElementById('inspector').classList.add('hidden');
-  loadAll();
+  renderCurrentPosts();
 }
 
 async function savePrompt() {
