@@ -359,7 +359,9 @@ window.addEventListener('DOMContentLoaded', loadQueueCfg);
     if (url.includes('/local/reorder')) {
       const order = body.order || [];
       for (let i = 0; i < order.length; i++) {
-        const oldRel = order[i];
+        const entry = order[i];
+        const oldRel = typeof entry === 'string' ? entry : (entry && (entry.relPath || entry.path));
+        if (!oldRel) continue;
         const parts = oldRel.split('/');
         const folder = parts[0];
         const base = parts[1].replace(/^\d{2}_/, '');
@@ -425,6 +427,76 @@ function renderCurrentPosts() {
   setStatus(posts.length ? `Loaded ${posts.length} post(s) (${appCount} approved, ${penCount} pending). Tap any tile to inspect.` : 'Connected! No posts in pending/ or approved/ yet.');
 }
 
+
+let cropAspect = '4:5';
+function initCropForSelected() {
+  const box = document.getElementById('cropBox');
+  if (!box || !selected) return;
+  box.style.display = selected.isCarousel ? 'none' : 'block';
+  if (selected.isCarousel) return;
+  document.getElementById('cropZoom').value = '1';
+  document.getElementById('cropPanX').value = '0';
+  document.getElementById('cropPanY').value = '0';
+  setCropAspect('4:5');
+  document.getElementById('cropPreviewImg').src = selected.slides[0] + '?_t=' + Date.now();
+}
+function setCropAspect(mode) {
+  cropAspect = mode;
+  const stg = document.getElementById('cropStage');
+  if (mode === '1:1') { stg.style.width = '240px'; stg.style.height = '240px'; }
+  else if (mode === 'orig') { stg.style.width = '240px'; stg.style.height = 'auto'; }
+  else { stg.style.width = '240px'; stg.style.height = '300px'; }
+  updateCropPreview();
+}
+function updateCropPreview() {
+  const img = document.getElementById('cropPreviewImg');
+  if (!img) return;
+  const z = Number(document.getElementById('cropZoom').value || 1);
+  const px = Number(document.getElementById('cropPanX').value || 0);
+  const py = Number(document.getElementById('cropPanY').value || 0);
+  img.style.transform = `scale(${z}) translate(${px}%, ${py}%)`;
+}
+async function saveCroppedImage() {
+  if (!selected || selected.isCarousel) return;
+  const img = document.getElementById('cropPreviewImg');
+  if (!img || !img.naturalWidth) { alert('Image still loading, try again in a second.'); return; }
+  setStatus('Rendering & uploading new crop...');
+  const nw = img.naturalWidth, nh = img.naturalHeight;
+  let targetRatio = nw / nh;
+  if (cropAspect === '4:5') targetRatio = 4 / 5;
+  else if (cropAspect === '1:1') targetRatio = 1;
+  let outW = nw, outH = nh;
+  if (nw / nh > targetRatio) { outW = Math.round(nh * targetRatio); outH = nh; }
+  else { outW = nw; outH = Math.round(nw / targetRatio); }
+  const z = Number(document.getElementById('cropZoom').value || 1);
+  const px = Number(document.getElementById('cropPanX').value || 0) / 100;
+  const py = Number(document.getElementById('cropPanY').value || 0) / 100;
+  const canvas = document.createElement('canvas');
+  canvas.width = outW; canvas.height = outH;
+  const ctx = canvas.getContext('2d');
+  const baseScale = Math.max(outW / nw, outH / nh);
+  const drawW = nw * baseScale * z;
+  const drawH = nh * baseScale * z;
+  const dx = (outW - drawW) / 2 + px * outW;
+  const dy = (outH - drawH) / 2 + py * outH;
+  ctx.drawImage(img, dx, dy, drawW, drawH);
+  const b64 = canvas.toDataURL('image/jpeg', 0.92).split(',')[1];
+  const tok = localStorage.getItem('ig_studio_gh_token') || localStorage.getItem('gh_token') || '';
+  if (!tok) { alert('GitHub Token missing.'); return; }
+  const api = 'https://api.github.com/repos/daniellealmond/ig-studio/contents/' + selected.relPath;
+  const headers = { 'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json' };
+  const g = await fetch(api + '?_t=' + Date.now(), { headers });
+  const sha = g.ok ? (await g.json()).sha : undefined;
+  const r = await fetch(api, { method: 'PUT', headers, body: JSON.stringify({ message: 'Crop ' + selected.name, content: b64, sha }) });
+  if (!r.ok) { alert('Crop save failed: ' + await r.text()); return; }
+  const freshUrl = selected.slides[0].split('?')[0] + '?_t=' + Date.now();
+  selected.slides[0] = freshUrl;
+  selected.imgUrl = freshUrl; selected.url = freshUrl; selected.img = freshUrl; selected.src = freshUrl; selected.image = freshUrl;
+  document.getElementById('inspSlides').innerHTML = `<img src="${freshUrl}" style="height:180px;border-radius:6px;" />`;
+  renderCurrentPosts();
+  setStatus('Saved cropped image to GitHub!');
+}
+
 async function loadAll() {
   setStatus('Syncing repository...');
   try {
@@ -459,7 +531,7 @@ function openInspector(idx) {
   document.getElementById('inspCaption').value = selected.caption;
   document.getElementById('inspFeedback').value = '';
   document.getElementById('btnApprove').style.display = selected.status === 'APPROVED' ? 'none' : 'inline-block';
-  document.getElementById('inspSlides').innerHTML = selected.slides.map(u => `<img src="${u}?_t=${Date.now()}" style="height:180px;border-radius:6px;" />`).join('');
+  document.getElementById('inspSlides').innerHTML = selected.slides.map(u => `<img src="${u.split('?')[0]}?_t=${Date.now()}" style="height:180px;border-radius:6px;" />`).join(''); initCropForSelected();
 }
 
 async function postJson(url, body) {
