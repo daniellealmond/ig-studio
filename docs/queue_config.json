@@ -1,5 +1,5 @@
 {
-  "active": false,
+  "active": true,
   "postsPerDay": 2,
   "startHour": 9,
   "endHour": 21,
