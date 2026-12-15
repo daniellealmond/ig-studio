@@ -232,7 +232,7 @@
         const gf = await getFile(t.path);
         await delFile(t.path, 'Reject ' + t.path, gf.sha);
       }
-      st.posts = st.posts.filter(x => x.relPath !== rel);
+      const fname = rel.split('/').pop(); st.posts = st.posts.filter(x => x.relPath !== rel && x.filename !== fname && x.name !== fname);
       await persistStateJson();
       return jsonResp({ ok: true });
     }
