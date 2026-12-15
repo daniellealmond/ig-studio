@@ -178,14 +178,22 @@
     const url = typeof input === 'string' ? input : (input && input.url) || '';
     if (!url.includes('/local/')) return origFetch(input, init);
     const jsonResp = (obj) => new Response(JSON.stringify(obj), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    try {
     const body = init && init.body ? JSON.parse(init.body) : {};
     const st = await loadStateData();
+    const resolveRel = (b) => {
+      const raw = b.relPath || b.path || b.id || b.filename || '';
+      if (!raw) return '';
+      if (raw.includes('/')) return raw;
+      const found = st.posts.find(x => x.id === raw || x.filename === raw || x.relPath.endsWith('/' + raw));
+      return found ? found.relPath : raw;
+    };
 
     if (url.includes('/local/state')) {
       return jsonResp(st);
     }
     if (url.includes('/local/caption')) {
-      const rel = body.relPath;
+      const rel = resolveRel(body);
       const txtPath = rel.endsWith('_CAROUSEL') ? (rel + '/caption.txt') : rel.replace(/\.[^.]+$/, '.txt');
       let sha; try { sha = (await getFile(txtPath)).sha; } catch (e) {}
       await putFile(txtPath, strToB64(body.caption || ''), 'Update caption via Pages', sha);
@@ -195,7 +203,7 @@
       return jsonResp({ ok: true });
     }
     if (url.includes('/local/approve')) {
-      const rel = body.relPath;
+      const rel = resolveRel(body);
       const dest = rel.replace(/^pending\//, 'approved/');
       await moveAsset(rel, dest, body.caption);
       const item = st.posts.find(x => x.relPath === rel);
@@ -212,7 +220,7 @@
       return jsonResp({ ok: true });
     }
     if (url.includes('/local/reject')) {
-      const rel = body.relPath;
+      const rel = resolveRel(body);
       const treeData = await ghApi('/git/trees/' + BRANCH + '?recursive=1&_t=' + Date.now(), {}, true);
       const targets = (treeData.tree || []).filter(b => b.type === 'blob' && (b.path === rel || b.path === rel.replace(/\.[^.]+$/, '.txt') || b.path.startsWith(rel + '/')));
       for (const t of targets) {
@@ -224,7 +232,7 @@
       return jsonResp({ ok: true });
     }
     if (url.includes('/local/hold')) {
-      const rel = body.relPath;
+      const rel = resolveRel(body);
       const name = rel.split('/').pop();
       const dest = 'carousel_pool/' + name;
       await moveAsset(rel, dest);
@@ -269,6 +277,13 @@
       return jsonResp({ ok: true });
     }
     return jsonResp({ ok: true });
+    } catch (err) {
+      console.error('IG Studio Pages Error:', err);
+      const sb = document.getElementById('statusBar') || document.querySelector('.status');
+      if (sb) sb.textContent = 'Error: ' + err.message;
+      alert('Action failed: ' + err.message);
+      throw err;
+    }
   };
 })();
 </script>
