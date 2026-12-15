@@ -139,9 +139,14 @@
 
   async function persistStateJson() {
     if (!cachedState) return;
-    let sha;
-    try { sha = (await getFile('docs/state.json')).sha; } catch (e) {}
-    await putFile('docs/state.json', strToB64(JSON.stringify(cachedState, null, 2)), 'Sync docs/state.json from Pages', sha);
+    try {
+      const td = await ghApi('/git/trees/' + BRANCH + '?recursive=1&_t=' + Date.now(), {}, true);
+      const entry = (td.tree || []).find(b => b.path === 'docs/state.json');
+      const sha = entry ? entry.sha : undefined;
+      await putFile('docs/state.json', strToB64(JSON.stringify(cachedState, null, 2)), 'Sync docs/state.json from Pages', sha);
+    } catch (e) {
+      console.warn('persistStateJson warning:', e);
+    }
   }
 
   async function moveAsset(oldRel, newRel, captionOverride) {
