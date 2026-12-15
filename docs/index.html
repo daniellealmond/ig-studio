@@ -400,6 +400,14 @@ window.addEventListener('DOMContentLoaded', loadQueueCfg);
           }
         }
       }
+      const normOrder = order.map(e => typeof e === 'string' ? e : (e && (e.relPath || e.path))).filter(Boolean);
+      const rank = new Map();
+      normOrder.forEach((rel, idx) => {
+        const parts = rel.split('/');
+        const base = parts[1].replace(/^\d{2}_/, '');
+        rank.set(parts[0] + '/' + String(idx + 1).padStart(2, '0') + '_' + base, idx);
+      });
+      st.posts.sort((a, b) => (rank.has(a.relPath) ? rank.get(a.relPath) : 999) - (rank.has(b.relPath) ? rank.get(b.relPath) : 999));
       await persistStateJson();
       return jsonResp({ ok: true });
     }
@@ -556,6 +564,24 @@ function openInspector(idx) {
 }
 
 async function postJson(url, body) {
+  if (url.includes('/local/reorder') && body && Array.isArray(body.order) && Array.isArray(posts)) {
+    const norm = body.order.map(e => typeof e === 'string' ? e : (e && (e.relPath || e.path))).filter(Boolean);
+    const byRel = new Map(posts.map(x => [x.relPath, x]));
+    const reordered = [];
+    norm.forEach((oldRel, i) => {
+      const item = byRel.get(oldRel);
+      if (item) {
+        const parts = oldRel.split('/');
+        const newName = String(i + 1).padStart(2, '0') + '_' + parts[1].replace(/^\d{2}_/, '');
+        const newRel = parts[0] + '/' + newName;
+        item.relPath = newRel; item.path = newRel; item.name = newName; item.filename = newName;
+        reordered.push(item);
+        byRel.delete(oldRel);
+      }
+    });
+    byRel.forEach(rem => reordered.push(rem));
+    posts = reordered;
+  }
   if (window.__igPagesFetch) { const pr = await window.__igPagesFetch(url, { method: 'POST', body: JSON.stringify(body) }); return pr.json(); }
   const res = await fetch(url, {
     method: 'POST',
