@@ -145,6 +145,27 @@ window.addEventListener('DOMContentLoaded', loadQueueCfg);
   <div id="inspector" class="panel hidden">
     <h3 id="inspTitle" style="margin-top:0;font-size:0.95rem;"></h3>
     <div id="inspSlides" style="display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;"></div>
+
+  <div id="cropBox" style="margin:12px 0;padding:12px;background:#18181b;border:1px solid #27272a;border-radius:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
+      <strong style="font-size:13px;color:#f4f4f5;">Crop & Framing (Live Preview)</strong>
+      <div style="display:flex;gap:6px;">
+        <button type="button" onclick="setCropAspect('4:5')" style="padding:4px 8px;border-radius:6px;border:1px solid #3f3f46;background:#27272a;color:#fff;font-size:12px;cursor:pointer;">4:5 IG</button>
+        <button type="button" onclick="setCropAspect('1:1')" style="padding:4px 8px;border-radius:6px;border:1px solid #3f3f46;background:#27272a;color:#fff;font-size:12px;cursor:pointer;">1:1 Square</button>
+        <button type="button" onclick="setCropAspect('orig')" style="padding:4px 8px;border-radius:6px;border:1px solid #3f3f46;background:#27272a;color:#fff;font-size:12px;cursor:pointer;">Original</button>
+      </div>
+    </div>
+    <div id="cropStage" style="width:240px;height:300px;overflow:hidden;border-radius:8px;border:1px solid #3f3f46;background:#09090b;position:relative;margin-bottom:10px;">
+      <img id="cropPreviewImg" crossorigin="anonymous" style="width:100%;height:100%;object-fit:cover;transform-origin:center center;" />
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;font-size:12px;color:#a1a1aa;">
+      <label>Zoom: <input id="cropZoom" type="range" min="1" max="2.2" step="0.05" value="1" oninput="updateCropPreview()" /></label>
+      <label>Pan X: <input id="cropPanX" type="range" min="-50" max="50" step="1" value="0" oninput="updateCropPreview()" /></label>
+      <label>Pan Y: <input id="cropPanY" type="range" min="-50" max="50" step="1" value="0" oninput="updateCropPreview()" /></label>
+    </div>
+    <button type="button" onclick="saveCroppedImage()" style="margin-top:10px;padding:7px 12px;border-radius:8px;border:none;background:#8b5cf6;color:#fff;font-weight:600;font-size:13px;cursor:pointer;">Apply & Save New Crop</button>
+  </div>
+
     <label>Caption</label>
     <textarea id="inspCaption" rows="3"></textarea>
     <label style="display:block;margin-top:10px;">Feedback Note (optional — saved with post)</label>
