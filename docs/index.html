@@ -217,6 +217,8 @@
     const body = init && init.body ? JSON.parse(init.body) : {};
 
     if (url.includes('/local/state')) {
+      const sr = await origFetch('./state.json?_t=' + Date.now());
+      if (sr.ok) return jsonResp(await sr.json());
       return jsonResp(await buildState());
     }
     if (url.includes('/local/caption')) {
@@ -298,7 +300,7 @@ async function loadAll() {
     const grid = document.getElementById('gridContainer');
     grid.innerHTML = '';
     posts.forEach((item, idx) => {
-      const badge = item.name.includes('CAROUSEL') ? `CAROUSEL (${item.slides.length})` : item.name.includes('DIPTYCH') ? 'DIPTYCH' : 'SINGLE';
+      const badge = item.name?.includes('CAROUSEL') ? `CAROUSEL (${item.slides.length})` : item.name?.includes('DIPTYCH') ? 'DIPTYCH' : 'SINGLE';
       const div = document.createElement('div');
       div.className = 'tile';
       div.innerHTML = `<img src="${item.slides[0]}?_t=${Date.now()}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' ? '<span class="status-dot">QUEUED</span>' : ''}`;
@@ -415,7 +417,7 @@ function attachGridDnD() {
         if (!m) return null;
         let id = m[2];
         if (m[2].endsWith("_CAROUSEL")) id = m[2];
-        else if (src.includes("_CAROUSEL/")) {
+        else if (src?.includes("_CAROUSEL/")) {
           const cm = src.match(/(pending|approved)\/([^/]+_CAROUSEL)\//);
           if (cm) id = cm[2];
         }
@@ -562,7 +564,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   syncPool();
   document.addEventListener("click", (e) => {
-    if (e.target && e.target.textContent && e.target.textContent.includes("Refresh")) {
+    if (e.target && e.target.textContent && e.target.textContent?.includes("Refresh")) {
       setTimeout(syncPool, 400);
     }
   });
