@@ -69,9 +69,9 @@
 (function() {
   const isPages = location.hostname.endsWith('github.io');
   if (!isPages) return;
-  window.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('setGhTokenBtn'); if (b) b.style.display = 'inline-block'; });
   const OWNER = 'daniellealmond', REPO = 'ig-studio', BRANCH = 'main';
   const origFetch = window.fetch.bind(window);
+  let cachedState = null;
 
   function getToken() {
     let t = localStorage.getItem('ig_studio_gh_token') || '';
@@ -95,7 +95,7 @@
   }
 
   async function getFile(filePath) {
-    const data = await ghApi('/contents/' + encodeURI(filePath) + '?ref=' + BRANCH + '&_t=' + Date.now());
+    const data = await ghApi('/contents/' + encodeURI(filePath) + '?ref=' + BRANCH + '&_t=' + Date.now(), {}, true);
     const bin = atob(data.content.replace(/\n/g, ''));
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -127,57 +127,21 @@
     return btoa(bin);
   }
 
-  function rawUrl(relPath) {
-    return 'https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/' + encodeURI(relPath);
+  async function loadStateData() {
+    if (cachedState) return cachedState;
+    const sr = await origFetch('./state.json?_t=' + Date.now());
+    if (sr.ok) {
+      cachedState = await sr.json();
+      return cachedState;
+    }
+    return { posts: [], pool: [], prompt: '' };
   }
 
-  async function buildState() {
-    const treeData = await ghApi('/git/trees/' + BRANCH + '?recursive=1&_t=' + Date.now());
-    const blobs = (treeData.tree || []).filter(x => x.type === 'blob');
-    const txtMap = {};
-    await Promise.all(blobs.filter(b => b.path.endsWith('.txt') && /^(pending|approved|carousel_pool)\//.test(b.path)).map(async (b) => {
-      try {
-        const r = await origFetch(rawUrl(b.path) + '?_t=' + Date.now());
-        if (r.ok) txtMap[b.path] = (await r.text()).trim();
-      } catch (e) {}
-    }));
-    const posts = [];
-    const carouselDirs = new Set();
-    for (const b of blobs) {
-      const m = b.path.match(/^(approved|pending)\/([^/]+_CAROUSEL)\/([^/]+\.(?:jpg|jpeg|png|webp))$/i);
-      if (m) carouselDirs.add(m[1] + '/' + m[2]);
-    }
-    for (const dir of Array.from(carouselDirs).sort()) {
-      const [status, name] = dir.split('/');
-      const slides = blobs.filter(b => b.path.startsWith(dir + '/') && /\.(jpg|jpeg|png|webp)$/i.test(b.path)).map(b => b.path).sort();
-      if (!slides.length) continue;
-      const cap = txtMap[dir + '/caption.txt'] || txtMap[slides[0].replace(/\.[^.]+$/, '.txt')] || '';
-      posts.push({
-        id: name, filename: name, relPath: dir, status, isCarousel: true,
-        slideCount: slides.length, slides: slides.map(rawUrl), imgUrl: rawUrl(slides[0]), caption: cap, title: name, label: name, type: 'carousel', tags: [], badges: [], category: '', notes: '', date: '', path: dir, tags: [], badges: [], category: '', notes: '', date: ''
-      });
-    }
-    for (const b of blobs) {
-      const m = b.path.match(/^(approved|pending)\/([^/]+\.(?:jpg|jpeg|png|webp))$/i);
-      if (!m) continue;
-      const [_, status, fname] = m;
-      const capPath = b.path.replace(/\.[^.]+$/, '.txt');
-      posts.push({
-        id: fname, filename: fname, relPath: b.path, status, isCarousel: false,
-        slideCount: 1, slides: [rawUrl(b.path)], imgUrl: rawUrl(b.path), caption: txtMap[capPath] || '', title: fname, label: fname, type: 'single', tags: [], badges: [], category: '', notes: '', date: '', path: b.path, tags: [], badges: [], category: '', notes: '', date: ''
-      });
-    }
-    posts.sort((a, b) => (a.status === b.status ? a.filename.localeCompare(b.filename) : (a.status === 'approved' ? -1 : 1)));
-    const pool = [];
-    for (const b of blobs) {
-      const m = b.path.match(/^carousel_pool\/([^/]+\.(?:jpg|jpeg|png|webp))$/i);
-      if (!m) continue;
-      const capPath = b.path.replace(/\.[^.]+$/, '.txt');
-      pool.push({ id: m[1], filename: m[1], relPath: b.path, imgUrl: rawUrl(b.path), caption: txtMap[capPath] || '' });
-    }
-    let prompt = '';
-    try { const pr = await origFetch(rawUrl('style_prompt.txt') + '?_t=' + Date.now()); if (pr.ok) prompt = await pr.text(); } catch (e) {}
-    return { posts, pool, prompt };
+  async function persistStateJson() {
+    if (!cachedState) return;
+    let sha;
+    try { sha = (await getFile('docs/state.json')).sha; } catch (e) {}
+    await putFile('docs/state.json', strToB64(JSON.stringify(cachedState, null, 2)), 'Sync docs/state.json from Pages', sha);
   }
 
   async function moveAsset(oldRel, newRel, captionOverride) {
@@ -215,23 +179,36 @@
     if (!url.includes('/local/')) return origFetch(input, init);
     const jsonResp = (obj) => new Response(JSON.stringify(obj), { status: 200, headers: { 'Content-Type': 'application/json' } });
     const body = init && init.body ? JSON.parse(init.body) : {};
+    const st = await loadStateData();
 
     if (url.includes('/local/state')) {
-      const sr = await origFetch('./state.json?_t=' + Date.now());
-      if (sr.ok) return jsonResp(await sr.json());
-      return jsonResp(await buildState());
+      return jsonResp(st);
     }
     if (url.includes('/local/caption')) {
       const rel = body.relPath;
       const txtPath = rel.endsWith('_CAROUSEL') ? (rel + '/caption.txt') : rel.replace(/\.[^.]+$/, '.txt');
       let sha; try { sha = (await getFile(txtPath)).sha; } catch (e) {}
       await putFile(txtPath, strToB64(body.caption || ''), 'Update caption via Pages', sha);
+      const item = st.posts.find(x => x.relPath === rel);
+      if (item) item.caption = body.caption || '';
+      await persistStateJson();
       return jsonResp({ ok: true });
     }
     if (url.includes('/local/approve')) {
       const rel = body.relPath;
       const dest = rel.replace(/^pending\//, 'approved/');
       await moveAsset(rel, dest, body.caption);
+      const item = st.posts.find(x => x.relPath === rel);
+      if (item) {
+        item.relPath = dest; item.path = dest; item.status = 'approved'; item.folder = 'approved'; item.state = 'approved';
+        item.approved = true; item.isApproved = true;
+        if (body.caption !== undefined) item.caption = body.caption;
+        const rawBase = 'https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/';
+        if (!item.isCarousel) {
+          item.imgUrl = rawBase + dest; item.url = item.imgUrl; item.img = item.imgUrl; item.src = item.imgUrl; item.image = item.imgUrl; item.slides = [item.imgUrl];
+        }
+      }
+      await persistStateJson();
       return jsonResp({ ok: true });
     }
     if (url.includes('/local/reject')) {
@@ -242,17 +219,29 @@
         const gf = await getFile(t.path);
         await delFile(t.path, 'Reject ' + t.path, gf.sha);
       }
+      st.posts = st.posts.filter(x => x.relPath !== rel);
+      await persistStateJson();
       return jsonResp({ ok: true });
     }
     if (url.includes('/local/hold')) {
       const rel = body.relPath;
       const name = rel.split('/').pop();
-      await moveAsset(rel, 'carousel_pool/' + name);
+      const dest = 'carousel_pool/' + name;
+      await moveAsset(rel, dest);
+      const idx = st.posts.findIndex(x => x.relPath === rel);
+      if (idx !== -1) {
+        const [moved] = st.posts.splice(idx, 1);
+        const u = 'https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/' + dest;
+        st.pool.push({ id: name, filename: name, name, relPath: dest, imgUrl: u, url: u, img: u, src: u, image: u, caption: moved.caption || '' });
+      }
+      await persistStateJson();
       return jsonResp({ ok: true });
     }
     if (url.includes('/local/prompt')) {
       let sha; try { sha = (await getFile('style_prompt.txt')).sha; } catch (e) {}
       await putFile('style_prompt.txt', strToB64(body.prompt || ''), 'Update style prompt via Pages', sha);
+      st.prompt = body.prompt || '';
+      await persistStateJson();
       return jsonResp({ ok: true });
     }
     if (url.includes('/local/reorder')) {
@@ -262,9 +251,21 @@
         const parts = oldRel.split('/');
         const folder = parts[0];
         const base = parts[1].replace(/^\d{2}_/, '');
-        const newRel = folder + '/' + String(i + 1).padStart(2, '0') + '_' + base;
-        if (oldRel !== newRel) await moveAsset(oldRel, newRel);
+        const newName = String(i + 1).padStart(2, '0') + '_' + base;
+        const newRel = folder + '/' + newName;
+        if (oldRel !== newRel) {
+          await moveAsset(oldRel, newRel);
+          const item = st.posts.find(x => x.relPath === oldRel);
+          if (item) {
+            item.relPath = newRel; item.path = newRel; item.filename = newName; item.name = newName; item.id = newName;
+            const u = 'https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/' + newRel;
+            if (!item.isCarousel) {
+              item.imgUrl = u; item.url = u; item.img = u; item.src = u; item.image = u; item.slides = [u];
+            }
+          }
+        }
       }
+      await persistStateJson();
       return jsonResp({ ok: true });
     }
     return jsonResp({ ok: true });
