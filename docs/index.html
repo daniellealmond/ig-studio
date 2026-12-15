@@ -69,6 +69,7 @@
 (function() {
   const isPages = location.hostname.endsWith('github.io');
   if (!isPages) return;
+  window.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('setGhTokenBtn'); if (b) b.style.display = 'inline-block'; });
   const OWNER = 'daniellealmond', REPO = 'ig-studio', BRANCH = 'main';
   const origFetch = window.fetch.bind(window);
 
@@ -87,7 +88,7 @@
     if (tok) headers['Authorization'] = 'Bearer ' + tok;
     const res = await origFetch('https://api.github.com/repos/' + OWNER + '/' + REPO + path, Object.assign({}, opts, { headers }));
     if (!res.ok) {
-      if (res.status === 401 || res.status === 403) localStorage.removeItem('ig_studio_gh_token');
+      if (res.status === 401) localStorage.removeItem('ig_studio_gh_token');
       throw new Error('GitHub API ' + res.status + ': ' + (await res.text()).slice(0, 140));
     }
     return res.json();
@@ -134,11 +135,12 @@
     const treeData = await ghApi('/git/trees/' + BRANCH + '?recursive=1&_t=' + Date.now());
     const blobs = (treeData.tree || []).filter(x => x.type === 'blob');
     const txtMap = {};
-    for (const b of blobs) {
-      if (b.path.endsWith('.txt') && /^(pending|approved|carousel_pool)\//.test(b.path)) {
-        try { txtMap[b.path] = (await getFile(b.path)).text.trim(); } catch (e) {}
-      }
-    }
+    await Promise.all(blobs.filter(b => b.path.endsWith('.txt') && /^(pending|approved|carousel_pool)\//.test(b.path)).map(async (b) => {
+      try {
+        const r = await origFetch(rawUrl(b.path) + '?_t=' + Date.now());
+        if (r.ok) txtMap[b.path] = (await r.text()).trim();
+      } catch (e) {}
+    }));
     const posts = [];
     const carouselDirs = new Set();
     for (const b of blobs) {
@@ -152,7 +154,7 @@
       const cap = txtMap[dir + '/caption.txt'] || txtMap[slides[0].replace(/\.[^.]+$/, '.txt')] || '';
       posts.push({
         id: name, filename: name, relPath: dir, status, isCarousel: true,
-        slideCount: slides.length, slides: slides.map(rawUrl), imgUrl: rawUrl(slides[0]), caption: cap, tags: [], badges: [], category: '', notes: '', date: ''
+        slideCount: slides.length, slides: slides.map(rawUrl), imgUrl: rawUrl(slides[0]), caption: cap, title: name, label: name, type: 'carousel', tags: [], badges: [], category: '', notes: '', date: '', path: dir, tags: [], badges: [], category: '', notes: '', date: ''
       });
     }
     for (const b of blobs) {
@@ -162,7 +164,7 @@
       const capPath = b.path.replace(/\.[^.]+$/, '.txt');
       posts.push({
         id: fname, filename: fname, relPath: b.path, status, isCarousel: false,
-        slideCount: 1, slides: [rawUrl(b.path)], imgUrl: rawUrl(b.path), caption: txtMap[capPath] || '', tags: [], badges: [], category: '', notes: '', date: ''
+        slideCount: 1, slides: [rawUrl(b.path)], imgUrl: rawUrl(b.path), caption: txtMap[capPath] || '', title: fname, label: fname, type: 'single', tags: [], badges: [], category: '', notes: '', date: '', path: b.path, tags: [], badges: [], category: '', notes: '', date: ''
       });
     }
     posts.sort((a, b) => (a.status === b.status ? a.filename.localeCompare(b.filename) : (a.status === 'approved' ? -1 : 1)));
@@ -174,7 +176,7 @@
       pool.push({ id: m[1], filename: m[1], relPath: b.path, imgUrl: rawUrl(b.path), caption: txtMap[capPath] || '' });
     }
     let prompt = '';
-    try { prompt = (await getFile('style_prompt.txt')).text; } catch (e) {}
+    try { const pr = await origFetch(rawUrl('style_prompt.txt') + '?_t=' + Date.now()); if (pr.ok) prompt = await pr.text(); } catch (e) {}
     return { posts, pool, prompt };
   }
 
