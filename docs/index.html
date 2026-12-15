@@ -208,7 +208,7 @@
       await moveAsset(rel, dest, body.caption);
       const item = st.posts.find(x => x.relPath === rel);
       if (item) {
-        item.relPath = dest; item.path = dest; item.status = 'approved'; item.folder = 'approved'; item.state = 'approved';
+        item.relPath = dest; item.path = dest; item.status = 'APPROVED'; item.folder = 'approved'; item.state = 'APPROVED';
         item.approved = true; item.isApproved = true;
         if (body.caption !== undefined) item.caption = body.caption;
         const rawBase = 'https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/';
@@ -343,7 +343,7 @@ function openInspector(idx) {
 }
 
 async function postJson(url, body) {
-  if (window.__igPagesFetch) { const pr = await window.__igPagesFetch(url, { method: 'POST', body: JSON.stringify(data) }); return pr.json(); }
+  if (window.__igPagesFetch) { const pr = await window.__igPagesFetch(url, { method: 'POST', body: JSON.stringify(body) }); return pr.json(); }
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
