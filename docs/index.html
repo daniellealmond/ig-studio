@@ -152,7 +152,7 @@
       const cap = txtMap[dir + '/caption.txt'] || txtMap[slides[0].replace(/\.[^.]+$/, '.txt')] || '';
       posts.push({
         id: name, filename: name, relPath: dir, status, isCarousel: true,
-        slideCount: slides.length, slides: slides.map(rawUrl), imgUrl: rawUrl(slides[0]), caption: cap
+        slideCount: slides.length, slides: slides.map(rawUrl), imgUrl: rawUrl(slides[0]), caption: cap, tags: [], badges: [], category: '', notes: '', date: ''
       });
     }
     for (const b of blobs) {
@@ -162,7 +162,7 @@
       const capPath = b.path.replace(/\.[^.]+$/, '.txt');
       posts.push({
         id: fname, filename: fname, relPath: b.path, status, isCarousel: false,
-        slideCount: 1, slides: [rawUrl(b.path)], imgUrl: rawUrl(b.path), caption: txtMap[capPath] || ''
+        slideCount: 1, slides: [rawUrl(b.path)], imgUrl: rawUrl(b.path), caption: txtMap[capPath] || '', tags: [], badges: [], category: '', notes: '', date: ''
       });
     }
     posts.sort((a, b) => (a.status === b.status ? a.filename.localeCompare(b.filename) : (a.status === 'approved' ? -1 : 1)));
