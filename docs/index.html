@@ -174,7 +174,7 @@
     }
   }
 
-  window.fetch = async function(input, init) {
+  window.__igPagesFetch = async function(input, init) {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
     if (!url.includes('/local/')) return origFetch(input, init);
     const jsonResp = (obj) => new Response(JSON.stringify(obj), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -308,7 +308,7 @@ function switchTab(tab) {
 async function loadAll() {
   setStatus('Syncing repository...');
   try {
-    const res = await fetch('/local/state?_t=' + Date.now());
+    const res = await (window.__igPagesFetch ? window.__igPagesFetch('/local/state?_t=' + Date.now()) : fetch('/local/state?_t=' + Date.now()));
     const data = await res.json();
     posts = data.posts || [];
     document.getElementById('promptEditor').value = data.prompt || '';
@@ -343,6 +343,7 @@ function openInspector(idx) {
 }
 
 async function postJson(url, body) {
+  if (window.__igPagesFetch) { const pr = await window.__igPagesFetch(url, { method: 'POST', body: JSON.stringify(data) }); return pr.json(); }
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -440,7 +441,7 @@ function attachGridDnD() {
         return { status: m[1], id };
       }).filter(Boolean);
       if (order.length) {
-        await fetch("/local/reorder", {
+        await (window.__igPagesFetch || fetch)("/local/reorder", {
           method: "POST",
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify({ order })
