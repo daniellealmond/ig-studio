@@ -128,7 +128,7 @@
   }
 
   async function loadStateData() {
-    if (cachedState) return cachedState;
+    if (cachedState) return JSON.parse(JSON.stringify(cachedState));
     const sr = await origFetch('./state.json?_t=' + Date.now());
     if (sr.ok) {
       cachedState = await sr.json();
