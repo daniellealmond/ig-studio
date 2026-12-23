@@ -217,10 +217,16 @@ window.deletePoolItem = async function(event, relPath, filename) {
       body: JSON.stringify({ relPath, filename })
     });
     if (!resp.ok) throw new Error('Delete failed (' + resp.status + ')');
-    if (window.showToast) { window.showToast('Deleted!', '#16a34a'); window.hideToast(1000); }
-    if (typeof loadPool === 'function') await loadPool();
-    else if (typeof refreshAll === 'function') await refreshAll();
-    else location.reload();
+    if (window.showToast) { window.showToast('Deleted!', '#16a34a'); window.hideToast(1200); }
+    // Remove the deleted card from the DOM immediately while GitHub Pages rebuilds
+    if (event && event.target) {
+      const card = event.target.parentElement;
+      if (card) card.remove();
+    }
+    const h = Array.from(document.querySelectorAll('h2, h3, div')).find(el => /Carousel Holding Pool \(\d+\)/i.test(el.textContent || ''));
+    if (h) {
+      h.textContent = h.textContent.replace(/\(\d+\)/, (m) => '(' + Math.max(0, parseInt(m.slice(1, -1), 10) - 1) + ')');
+    }
   } catch (e) {
     alert('Could not delete: ' + e.message);
   }
