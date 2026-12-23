@@ -363,8 +363,12 @@ window.deletePoolItem = async function(event, relPath, filename) {
     
     if (url.includes('/local/pool/delete')) {
       const targetRel = body.relPath || ('carousel_pool/' + (body.filename || ''));
-      const gf = await getFile(targetRel);
-      await delFile(targetRel, 'Delete from carousel_pool: ' + targetRel, gf.sha);
+      try {
+        const gf = await getFile(targetRel);
+        if (gf && gf.sha) await delFile(targetRel, 'Delete from carousel_pool: ' + targetRel, gf.sha);
+      } catch (e) {
+        console.warn('File already missing on GitHub, cleaning state.json:', targetRel);
+      }
       try {
         const txtPath = targetRel.replace(/\.[^.]+$/, '.txt');
         const tf = await getFile(txtPath);
