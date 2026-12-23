@@ -354,6 +354,21 @@ window.deletePoolItem = async function(event, relPath, filename) {
       return found ? found.relPath : raw;
     };
 
+    
+    if (url.includes('/local/pool/delete')) {
+      const targetRel = body.relPath || ('carousel_pool/' + (body.filename || ''));
+      const gf = await getFile(targetRel);
+      await delFile(targetRel, 'Delete from carousel_pool: ' + targetRel, gf.sha);
+      try {
+        const txtPath = targetRel.replace(/\.[^.]+$/, '.txt');
+        const tf = await getFile(txtPath);
+        if (tf && tf.sha) await delFile(txtPath, 'Delete caption ' + txtPath, tf.sha);
+      } catch (e) {}
+      st.pool = (st.pool || []).filter(x => x.relPath !== targetRel && x.filename !== body.filename && x.name !== body.filename);
+      await persistStateJson();
+      return jsonResp({ ok: true });
+    }
+
     if (url.includes('/local/state')) {
       return jsonResp(st);
     }
