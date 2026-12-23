@@ -447,7 +447,7 @@ function renderCurrentPosts() {
     const badge = item.name?.includes('CAROUSEL') ? `CAROUSEL (${item.slides.length})` : item.name?.includes('DIPTYCH') ? 'DIPTYCH' : 'SINGLE';
     const div = document.createElement('div');
     div.className = 'tile';
-    div.innerHTML = `<img src="${item.slides[0]}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' ? '<span class="status-dot">QUEUED</span>' : ''}`;
+    div.innerHTML = `<img loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src.split('?')[0]+'?r='+Date.now();}" src="${item.slides[0]}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' ? '<span class="status-dot">QUEUED</span>' : ''}`;
     div.onclick = () => openInspector(idx);
     grid.appendChild(div);
   });
@@ -521,7 +521,7 @@ async function saveCroppedImage() {
   const freshUrl = selected.slides[0].split('?')[0] + '?_t=' + Date.now();
   selected.slides[0] = freshUrl;
   selected.imgUrl = freshUrl; selected.url = freshUrl; selected.img = freshUrl; selected.src = freshUrl; selected.image = freshUrl;
-  document.getElementById('inspSlides').innerHTML = `<img src="${freshUrl}" style="height:180px;border-radius:6px;" />`;
+  document.getElementById('inspSlides').innerHTML = `<img loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src.split('?')[0]+'?r='+Date.now();}" src="${freshUrl}" style="height:180px;border-radius:6px;" />`;
   renderCurrentPosts();
   setStatus('Saved cropped image to GitHub!');
 }
@@ -540,7 +540,7 @@ async function loadAll() {
       const badge = item.name?.includes('CAROUSEL') ? `CAROUSEL (${item.slides.length})` : item.name?.includes('DIPTYCH') ? 'DIPTYCH' : 'SINGLE';
       const div = document.createElement('div');
       div.className = 'tile';
-      div.innerHTML = `<img src="${item.slides[0]}?_t=${Date.now()}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' ? '<span class="status-dot">QUEUED</span>' : ''}`;
+      div.innerHTML = `<img loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src.split('?')[0]+'?r='+Date.now();}" src="${item.slides[0]}?_t=${Date.now()}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' ? '<span class="status-dot">QUEUED</span>' : ''}`;
       div.onclick = () => openInspector(idx);
       grid.appendChild(div);
     });
@@ -560,7 +560,7 @@ function openInspector(idx) {
   document.getElementById('inspCaption').value = selected.caption;
   document.getElementById('inspFeedback').value = '';
   document.getElementById('btnApprove').style.display = selected.status === 'APPROVED' ? 'none' : 'inline-block';
-  document.getElementById('inspSlides').innerHTML = selected.slides.map(u => `<img src="${u.split('?')[0]}?_t=${Date.now()}" style="height:180px;border-radius:6px;" />`).join(''); initCropForSelected();
+  document.getElementById('inspSlides').innerHTML = selected.slides.map(u => `<img loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src.split('?')[0]+'?r='+Date.now();}" src="${u.split('?')[0]}?_t=${Date.now()}" style="height:180px;border-radius:6px;" />`).join(''); initCropForSelected();
 }
 
 async function postJson(url, body) {
@@ -791,7 +791,7 @@ window.addEventListener("DOMContentLoaded", () => {
           } else {
             pg.innerHTML = d.pool.map(item => `
               <div onclick="togglePoolItem('${item.id}', this)" style="cursor:pointer;border-radius:8px;overflow:hidden;background:#0f1115;padding:4px;">
-                <img src="${item.imgUrl}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;" />
+                <img loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src.split('?')[0]+'?r='+Date.now();}" src="${item.imgUrl}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;" />
                 <div style="font-size:11px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.caption || item.filename}</div>
               </div>
             `).join('');
@@ -816,7 +816,7 @@ window.addEventListener("DOMContentLoaded", () => {
       if (pg) {
         pg.innerHTML = !pool.length
           ? "No photos waiting in carousel pool yet."
-          : pool.map(item => `<div onclick="togglePoolItem('${item.id}', this)" style="cursor:pointer;border-radius:8px;overflow:hidden;background:#0f1115;padding:4px;"><img src="${item.imgUrl}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;" /><div style="font-size:11px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.caption || item.filename}</div></div>`).join("");
+          : pool.map(item => `<div onclick="togglePoolItem('${item.id}', this)" style="cursor:pointer;border-radius:8px;overflow:hidden;background:#0f1115;padding:4px;"><img loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src.split('?')[0]+'?r='+Date.now();}" src="${item.imgUrl}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;" /><div style="font-size:11px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.caption || item.filename}</div></div>`).join("");
       }
     } catch (e) {}
   }
