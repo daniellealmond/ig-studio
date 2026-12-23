@@ -365,7 +365,7 @@ window.addEventListener('DOMContentLoaded', loadQueueCfg);
       if (idx !== -1) {
         const [moved] = st.posts.splice(idx, 1);
         const u = 'https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/' + dest;
-        st.pool.push({ id: name, filename: name, name, relPath: dest, imgUrl: u, url: u, img: u, src: u, image: u, caption: moved.caption || '' });
+        st.pool = st.pool || []; st.pool.push({ id: name, filename: name, name, relPath: dest, imgUrl: u, url: u, img: u, src: u, image: u, caption: moved.caption || '' });
       }
       await persistStateJson();
       return jsonResp({ ok: true });
