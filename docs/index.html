@@ -204,36 +204,12 @@ window.hideToast = function(delay=900) {
   }, delay);
 };
 
-// Automatically attach toast feedback to common action calls
-const _origFetch = window.fetch;
-window.fetch = async function(input, init) {
-  const u = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-  const isAction = /\/local\/(hold|reject|approve|pool\/delete|save|crop|prompt)/.test(u);
-  if (isAction && window.showToast) {
-    if (u.includes('/local/hold')) window.showToast('Moving to Carousel Pool…', '#4f46e5');
-    else if (u.includes('/local/reject') || u.includes('/local/pool/delete')) window.showToast('Deleting…', '#dc2626');
-    else if (u.includes('/local/approve')) window.showToast('Approving & queueing…', '#16a34a');
-    else window.showToast('Saving changes…', '#2563eb');
-  }
-  try {
-    const res = await _origFetch.apply(this, arguments);
-    if (isAction && window.showToast) {
-      window.showToast(res.ok ? 'Done!' : 'Error — check console', res.ok ? '#16a34a' : '#dc2626');
-      window.hideToast(1100);
-    }
-    return res;
-  } catch (err) {
-    if (isAction && window.showToast) {
-      window.showToast('Error: ' + err.message, '#dc2626');
-      window.hideToast(2200);
-    }
-    throw err;
-  }
-};
+
 
 window.deletePoolItem = async function(event, relPath, filename) {
   if (event) event.stopPropagation();
   if (!confirm('Delete "' + filename + '" from Carousel Holding Pool?')) return;
+  if (window.showToast) window.showToast('Deleting…', '#dc2626');
   try {
     const resp = await fetch('/local/pool/delete', {
       method: 'POST',
@@ -241,6 +217,7 @@ window.deletePoolItem = async function(event, relPath, filename) {
       body: JSON.stringify({ relPath, filename })
     });
     if (!resp.ok) throw new Error('Delete failed (' + resp.status + ')');
+    if (window.showToast) { window.showToast('Deleted!', '#16a34a'); window.hideToast(1000); }
     if (typeof loadPool === 'function') await loadPool();
     else if (typeof refreshAll === 'function') await refreshAll();
     else location.reload();
@@ -912,6 +889,37 @@ setInterval(() => {
 }, 600);
 
 </script>
+
+<script>
+(function() {
+  const _ghFetch = window.fetch;
+  window.fetch = async function(input, init) {
+    const u = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+    const isAction = /\/local\/(hold|reject|approve|pool\/delete|save|crop|prompt)/.test(u);
+    if (isAction && window.showToast) {
+      if (u.includes('/local/hold')) window.showToast('Moving to Carousel Pool…', '#4f46e5');
+      else if (u.includes('/local/reject') || u.includes('/local/pool/delete')) window.showToast('Deleting…', '#dc2626');
+      else if (u.includes('/local/approve')) window.showToast('Approving & queueing…', '#16a34a');
+      else window.showToast('Saving changes…', '#2563eb');
+    }
+    try {
+      const res = await _ghFetch.apply(this, arguments);
+      if (isAction && window.showToast) {
+        window.showToast(res.ok ? 'Done!' : 'Error — check console', res.ok ? '#16a34a' : '#dc2626');
+        window.hideToast(1100);
+      }
+      return res;
+    } catch (err) {
+      if (isAction && window.showToast) {
+        window.showToast('Error: ' + err.message, '#dc2626');
+        window.hideToast(2200);
+      }
+      throw err;
+    }
+  };
+})();
+</script>
+
 </body>
 
 
