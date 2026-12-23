@@ -220,7 +220,7 @@ window.deletePoolItem = async function(event, relPath, filename) {
     if (window.showToast) { window.showToast('Deleted!', '#16a34a'); window.hideToast(1200); }
     // Remove the deleted card from the DOM immediately while GitHub Pages rebuilds
     if (event && event.target) {
-      const card = event.target.parentElement;
+      const card = event.target.closest('[data-has-del-btn="1"]');
       if (card) card.remove();
     }
     const h = Array.from(document.querySelectorAll('h2, h3, div')).find(el => /Carousel Holding Pool \(\d+\)/i.test(el.textContent || ''));
