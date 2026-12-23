@@ -223,10 +223,8 @@ window.deletePoolItem = async function(event, relPath, filename) {
       const card = event.target.closest('[data-has-del-btn="1"]');
       if (card) card.remove();
     }
-    const h = Array.from(document.querySelectorAll('h2, h3, div')).find(el => /Carousel Holding Pool \(\d+\)/i.test(el.textContent || ''));
-    if (h) {
-      h.textContent = h.textContent.replace(/\(\d+\)/, (m) => '(' + Math.max(0, parseInt(m.slice(1, -1), 10) - 1) + ')');
-    }
+    const pc = document.getElementById('poolCount');
+    if (pc) pc.textContent = String(Math.max(0, parseInt(pc.textContent || '0', 10) - 1));
   } catch (e) {
     alert('Could not delete: ' + e.message);
   }
