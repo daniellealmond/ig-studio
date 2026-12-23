@@ -673,6 +673,7 @@ async function approveSelected() {
 }
 
 async function rejectSelected() {
+  if (window.showToast) window.showToast('Deleting…', '#dc2626');
   if (!selected) return;
   const target = selected;
   setStatus('Rejecting ' + target.name + '...');
@@ -836,6 +837,7 @@ window.addEventListener("DOMContentLoaded", () => {
     await loadAll();
   }
   async function assemblePoolCarousel() {
+  if (window.showToast) window.showToast('Assembling carousel…', '#4f46e5');
     if (selectedPoolIds.size < 2) return;
     await postJson('/local/assemble-carousel', { ids: Array.from(selectedPoolIds) });
     selectedPoolIds.clear();
