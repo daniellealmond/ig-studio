@@ -807,7 +807,7 @@ window.addEventListener("DOMContentLoaded", () => {
 (function() {
   async function syncPool() {
     try {
-      const r = await fetch("/local/state?pool_only=1");
+      const r = await fetch('./state.json?_t=' + Date.now(), { cache: 'no-store' });
       const d = await r.json();
       const pool = Array.isArray(d.pool) ? d.pool : [];
       const pc = document.getElementById("poolCount");
