@@ -29,6 +29,9 @@
 </style>
 </head>
 <body>
+
+<div id="igToast" style="display:none;position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:99999;background:#1f2937;color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.45);border:1px solid #4b5563;">Working…</div>
+
 <header>
   <h1>IG Studio</h1>
   <button class="tab" style="flex:0;padding:6px 10px;" onclick="loadAll()">Refresh</button>
@@ -186,6 +189,66 @@ window.addEventListener('DOMContentLoaded', loadQueueCfg);
 </div>
 
 <script>
+
+window.showToast = function(msg, bg='#1f2937') {
+  const el = document.getElementById('igToast');
+  if (!el) return;
+  el.textContent = msg;
+  el.style.background = bg;
+  el.style.display = 'block';
+};
+window.hideToast = function(delay=900) {
+  setTimeout(() => {
+    const el = document.getElementById('igToast');
+    if (el) el.style.display = 'none';
+  }, delay);
+};
+
+// Automatically attach toast feedback to common action calls
+const _origFetch = window.fetch;
+window.fetch = async function(input, init) {
+  const u = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+  const isAction = /\/local\/(hold|reject|approve|pool\/delete|save|crop|prompt)/.test(u);
+  if (isAction && window.showToast) {
+    if (u.includes('/local/hold')) window.showToast('Moving to Carousel Pool…', '#4f46e5');
+    else if (u.includes('/local/reject') || u.includes('/local/pool/delete')) window.showToast('Deleting…', '#dc2626');
+    else if (u.includes('/local/approve')) window.showToast('Approving & queueing…', '#16a34a');
+    else window.showToast('Saving changes…', '#2563eb');
+  }
+  try {
+    const res = await _origFetch.apply(this, arguments);
+    if (isAction && window.showToast) {
+      window.showToast(res.ok ? 'Done!' : 'Error — check console', res.ok ? '#16a34a' : '#dc2626');
+      window.hideToast(1100);
+    }
+    return res;
+  } catch (err) {
+    if (isAction && window.showToast) {
+      window.showToast('Error: ' + err.message, '#dc2626');
+      window.hideToast(2200);
+    }
+    throw err;
+  }
+};
+
+window.deletePoolItem = async function(event, relPath, filename) {
+  if (event) event.stopPropagation();
+  if (!confirm('Delete "' + filename + '" from Carousel Holding Pool?')) return;
+  try {
+    const resp = await fetch('/local/pool/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ relPath, filename })
+    });
+    if (!resp.ok) throw new Error('Delete failed (' + resp.status + ')');
+    if (typeof loadPool === 'function') await loadPool();
+    else if (typeof refreshAll === 'function') await refreshAll();
+    else location.reload();
+  } catch (e) {
+    alert('Could not delete: ' + e.message);
+  }
+};
+
 (function() {
   const isPages = location.hostname.endsWith('github.io');
   if (!isPages) return;
@@ -829,6 +892,30 @@ window.addEventListener("DOMContentLoaded", () => {
 })();
 </script>
 
+<script>
+
+setInterval(() => {
+  const poolWrap = Array.from(document.querySelectorAll('div, section')).find(
+    el => el.firstElementChild && /Carousel Holding Pool/i.test(el.firstElementChild.textContent || '')
+  );
+  if (!poolWrap) return;
+  poolWrap.querySelectorAll('img').forEach(img => {
+    const card = img.parentElement;
+    if (!card || card.dataset.hasDelBtn) return;
+    card.dataset.hasDelBtn = '1';
+    if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
+    const fname = decodeURIComponent((img.src || '').split('?')[0].split('/').pop());
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = '×';
+    btn.title = 'Delete from Carousel Pool';
+    btn.style.cssText = 'position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:none;background:rgba(220,38,38,0.92);color:#fff;font-size:16px;line-height:1;font-weight:700;cursor:pointer;z-index:10;display:flex;align-items:center;justify-content:center;';
+    btn.onclick = (e) => window.deletePoolItem(e, 'carousel_pool/' + fname, fname);
+    card.appendChild(btn);
+  });
+}, 800);
+
+</script>
 </body>
 
 
