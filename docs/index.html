@@ -211,7 +211,7 @@ window.deletePoolItem = async function(event, relPath, filename) {
   if (!confirm('Delete "' + filename + '" from Carousel Holding Pool?')) return;
   if (window.showToast) window.showToast('Deleting…', '#dc2626');
   try {
-    const resp = await fetch('/local/pool/delete', {
+    const resp = await (window.__igPagesFetch || fetch)('/local/pool/delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ relPath, filename })
