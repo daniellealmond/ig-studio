@@ -895,11 +895,7 @@ window.addEventListener("DOMContentLoaded", () => {
 <script>
 
 setInterval(() => {
-  const poolWrap = Array.from(document.querySelectorAll('div, section')).find(
-    el => el.firstElementChild && /Carousel Holding Pool/i.test(el.firstElementChild.textContent || '')
-  );
-  if (!poolWrap) return;
-  poolWrap.querySelectorAll('img').forEach(img => {
+  document.querySelectorAll('img[src*="carousel_pool/"]').forEach(img => {
     const card = img.parentElement;
     if (!card || card.dataset.hasDelBtn) return;
     card.dataset.hasDelBtn = '1';
@@ -909,11 +905,11 @@ setInterval(() => {
     btn.type = 'button';
     btn.textContent = '×';
     btn.title = 'Delete from Carousel Pool';
-    btn.style.cssText = 'position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:none;background:rgba(220,38,38,0.92);color:#fff;font-size:16px;line-height:1;font-weight:700;cursor:pointer;z-index:10;display:flex;align-items:center;justify-content:center;';
+    btn.style.cssText = 'position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:#dc2626;color:#fff;font-size:17px;line-height:1;font-weight:700;cursor:pointer;z-index:50;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.5);';
     btn.onclick = (e) => window.deletePoolItem(e, 'carousel_pool/' + fname, fname);
     card.appendChild(btn);
   });
-}, 800);
+}, 600);
 
 </script>
 </body>
