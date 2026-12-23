@@ -377,6 +377,57 @@ window.deletePoolItem = async function(event, relPath, filename) {
       return jsonResp({ ok: true });
     }
 
+    
+    if (url.includes('/local/assemble-carousel')) {
+      const ids = body.ids || [];
+      const selected = (st.pool || []).filter(x => ids.includes(x.id) || ids.includes(x.filename) || ids.includes(x.name));
+      if (selected.length < 2) return jsonResp({ ok: false, error: 'Select at least 2 slides' }, 400);
+      const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+      const folderName = stamp + '_CAROUSEL';
+      const folderPath = 'pending/' + folderName;
+      const slides = [];
+      let caption = '';
+      for (let i = 0; i < selected.length; i++) {
+        const item = selected[i];
+        if (!caption && item.caption) caption = item.caption;
+        const srcRel = item.relPath || ('carousel_pool/' + item.filename);
+        const ext = (item.filename || '.jpg').match(/\.[^.]+$/)?.[0] || '.jpg';
+        const destName = String(i + 1).padStart(2, '0') + ext;
+        const destRel = folderPath + '/' + destName;
+        const gf = await getFile(srcRel);
+        if (gf && gf.content) {
+          await putFile(destRel, gf.content, 'Assemble carousel slide ' + destName);
+          await delFile(srcRel, 'Move to carousel: ' + srcRel, gf.sha);
+          try {
+            const txtPath = srcRel.replace(/\.[^.]+$/, '.txt');
+            const tf = await getFile(txtPath);
+            if (tf && tf.sha) await delFile(txtPath, 'Clean caption ' + txtPath, tf.sha);
+          } catch (e) {}
+          slides.push('https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/' + destRel);
+        }
+      }
+      if (caption) {
+        await putFile(folderPath + '/caption.txt', btoa(unescape(encodeURIComponent(caption))), 'Carousel caption');
+      }
+      st.pool = (st.pool || []).filter(x => !ids.includes(x.id) && !ids.includes(x.filename) && !ids.includes(x.name));
+      if (slides.length > 0) {
+        const u = slides[0];
+        st.posts.unshift({
+          id: folderName, filename: folderName, name: folderName,
+          relPath: folderPath, path: folderPath,
+          status: 'PENDING', folder: 'pending', state: 'PENDING',
+          approved: false, isApproved: false,
+          isCarousel: true, carousel: true, slideCount: slides.length,
+          slides, images: slides,
+          imgUrl: u, url: u, img: u, src: u, image: u, thumb: u,
+          caption, title: folderName, label: folderName, type: 'carousel',
+          tags: [], badges: [], category: '', notes: '', date: ''
+        });
+      }
+      await persistStateJson();
+      return jsonResp({ ok: true, pool: st.pool, posts: st.posts });
+    }
+
     if (url.includes('/local/state')) {
       return jsonResp(st);
     }
@@ -837,11 +888,17 @@ window.addEventListener("DOMContentLoaded", () => {
     await loadAll();
   }
   async function assemblePoolCarousel() {
-  if (window.showToast) window.showToast('Assembling carousel…', '#4f46e5');
     if (selectedPoolIds.size < 2) return;
-    await postJson('/local/assemble-carousel', { ids: Array.from(selectedPoolIds) });
-    selectedPoolIds.clear();
-    loadAll();
+    if (window.showToast) window.showToast('Assembling carousel…', '#4f46e5');
+    try {
+      await postJson('/local/assemble-carousel', { ids: Array.from(selectedPoolIds) });
+      selectedPoolIds.clear();
+      if (window.showToast) { window.showToast('Carousel created!', '#16a34a'); window.hideToast(1500); }
+      loadAll();
+    } catch (e) {
+      if (window.showToast) { window.showToast('Assemble failed', '#dc2626'); window.hideToast(2500); }
+      alert('Could not assemble carousel: ' + e.message);
+    }
   }
   const origFetch = window.fetch;
   window.fetch = async function(...args) {
