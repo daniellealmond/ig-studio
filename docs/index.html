@@ -493,37 +493,27 @@ window.deletePoolItem = async function(event, relPath, filename) {
     }
     if (url.includes('/local/reorder')) {
       const order = body.order || [];
-      for (let i = 0; i < order.length; i++) {
-        const entry = order[i];
-        const oldRel = typeof entry === 'string' ? entry : (entry && (entry.relPath || entry.path || (entry.status && entry.id ? entry.status + '/' + entry.id : null)));
-        if (!oldRel) continue;
-        const parts = oldRel.split('/');
-        const folder = parts[0];
-        const base = parts[1].replace(/^\d{2}_/, '');
-        const newName = String(i + 1).padStart(2, '0') + '_' + base;
-        const newRel = folder + '/' + newName;
-        if (oldRel !== newRel) {
-          await moveAsset(oldRel, newRel);
-          const item = st.posts.find(x => x.relPath === oldRel);
-          if (item) {
-            item.relPath = newRel; item.path = newRel; item.filename = newName; item.name = newName; item.id = newName;
-            const u = 'https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/' + newRel;
-            if (!item.isCarousel) {
-              item.imgUrl = u; item.url = u; item.img = u; item.src = u; item.image = u; item.slides = [u];
-            }
-          }
+      const byKey = new Map();
+      (st.posts || []).forEach(x => {
+        if (x.relPath) byKey.set(x.relPath, x);
+        if (x.filename) byKey.set((x.folder || x.status?.toLowerCase() || 'pending') + '/' + x.filename, x);
+        if (x.id) byKey.set((x.folder || x.status?.toLowerCase() || 'pending') + '/' + x.id, x);
+      });
+      const reordered = [];
+      const used = new Set();
+      for (const entry of order) {
+        const key = typeof entry === 'string' ? entry : (entry && (entry.relPath || entry.path || (entry.status && entry.id ? entry.status + '/' + entry.id : null)));
+        if (!key) continue;
+        const item = byKey.get(key) || (st.posts || []).find(x => x.id === (entry && entry.id) || x.filename === (entry && entry.id));
+        if (item && !used.has(item)) {
+          reordered.push(item);
+          used.add(item);
         }
       }
-      const normOrder = order.map(e => typeof e === 'string' ? e : (e && (e.relPath || e.path))).filter(Boolean);
-      const rank = new Map();
-      normOrder.forEach((rel, idx) => {
-        const parts = rel.split('/');
-        const base = parts[1].replace(/^\d{2}_/, '');
-        rank.set(parts[0] + '/' + String(idx + 1).padStart(2, '0') + '_' + base, idx);
-      });
-      st.posts.sort((a, b) => (rank.has(a.relPath) ? rank.get(a.relPath) : 999) - (rank.has(b.relPath) ? rank.get(b.relPath) : 999));
+      (st.posts || []).forEach(x => { if (!used.has(x)) reordered.push(x); });
+      st.posts = reordered;
       await persistStateJson();
-      return jsonResp({ ok: true });
+      return jsonResp({ ok: true, posts: st.posts });
     }
     return jsonResp({ ok: true });
     } catch (err) {
