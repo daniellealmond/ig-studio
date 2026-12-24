@@ -798,13 +798,20 @@ function attachGridDnD() {
       }).filter(Boolean);
       if (order.length) {
         if (window.showToast) window.showToast('Saving order…', '#4f46e5');
-        await (window.__igPagesFetch || fetch)("/local/reorder", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({ order })
-        });
-        if (typeof loadState === "function") loadState();
-        else if (typeof refresh === "function") refresh();
+        try {
+          await (window.__igPagesFetch || fetch)("/local/reorder", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({ order })
+          });
+          if (window.showToast) { window.showToast('Order saved!', '#16a34a'); window.hideToast(1500); }
+          if (typeof loadAll === "function") loadAll();
+          else if (typeof loadState === "function") loadState();
+          else if (typeof refresh === "function") refresh();
+        } catch (err) {
+          if (window.showToast) { window.showToast('Reorder failed', '#dc2626'); window.hideToast(2500); }
+          console.error('Reorder failed:', err);
+        }
       }
     };
   });
