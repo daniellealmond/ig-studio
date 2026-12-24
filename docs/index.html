@@ -795,9 +795,6 @@ function attachGridDnD() {
             body: JSON.stringify({ order })
           });
           if (window.showToast) { window.showToast('Order saved!', '#16a34a'); window.hideToast(1500); }
-          if (typeof loadAll === "function") loadAll();
-          else if (typeof loadState === "function") loadState();
-          else if (typeof refresh === "function") refresh();
         } catch (err) {
           if (window.showToast) { window.showToast('Reorder failed', '#dc2626'); window.hideToast(2500); }
           console.error('Reorder failed:', err);
