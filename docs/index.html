@@ -26,6 +26,51 @@
   button.btn.danger { background: #ef4444; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .hidden { display: none; }
+
+/* Modal overlay styling for #inspector */
+#inspector:not(.hidden) {
+  position: fixed !important;
+  inset: 0;
+  z-index: 9990;
+  background: rgba(9, 9, 11, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+}
+#inspector .inspector-modal-inner {
+  width: 100%;
+  max-width: 760px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #18181b;
+  border: 1px solid #3f3f46;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  position: relative;
+}
+#inspCloseBtn {
+  position: sticky;
+  top: 0;
+  float: right;
+  z-index: 10;
+  background: #27272a;
+  color: #f4f4f5;
+  border: 1px solid #3f3f46;
+  border-radius: 999px;
+  width: 32px;
+  height: 32px;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+#inspCloseBtn:hover {
+  background: #3f3f46;
+}
+
 </style>
 </head>
 <body>
@@ -1044,6 +1089,41 @@ setInterval(() => {
       throw err;
     }
   };
+})();
+</script>
+
+
+<script>
+(function() {
+  const insp = document.getElementById('inspector');
+  if (!insp || insp.dataset.modalized) return;
+  insp.dataset.modalized = '1';
+
+  const inner = document.createElement('div');
+  inner.className = 'inspector-modal-inner';
+
+  const closeBtn = document.createElement('button');
+  closeBtn.id = 'inspCloseBtn';
+  closeBtn.type = 'button';
+  closeBtn.title = 'Close (Esc)';
+  closeBtn.textContent = '×';
+  closeBtn.onclick = () => insp.classList.add('hidden');
+
+  inner.appendChild(closeBtn);
+  while (insp.firstChild) inner.appendChild(insp.firstChild);
+  insp.appendChild(inner);
+
+  // Click on dimmed backdrop to close
+  insp.addEventListener('click', (e) => {
+    if (e.target === insp) insp.classList.add('hidden');
+  });
+
+  // Press Escape to close
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !insp.classList.contains('hidden')) {
+      insp.classList.add('hidden');
+    }
+  });
 })();
 </script>
 
