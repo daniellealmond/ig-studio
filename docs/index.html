@@ -714,16 +714,38 @@ async function saveCaptionOnly() {
 
 async function approveSelected() {
   if (!selected) return;
+  const target = selected;
+  const cap = document.getElementById('inspCaption').value;
   const btn = document.getElementById('btnApprove');
   const origText = btn ? btn.textContent : 'Approve & Queue';
   if (btn) { btn.disabled = true; btn.textContent = 'Working…'; btn.style.opacity = '0.6'; }
   if (window.showToast) window.showToast('Approving & queueing…', '#16a34a');
   setStatus('Approving & pushing to GitHub...');
   try {
-    await postJson('/local/approve', { relPath: selected.relPath, caption: document.getElementById('inspCaption').value });
+    await postJson('/local/approve', { relPath: target.relPath, caption: cap });
+    // Update local state immediately so we don't wait on GitHub Pages cache rebuild
+    const dest = target.relPath.replace(/^pending\//, 'approved/');
+    target.relPath = dest;
+    target.path = dest;
+    target.status = 'APPROVED';
+    target.folder = 'approved';
+    target.state = 'APPROVED';
+    target.approved = true;
+    target.isApproved = true;
+    target.caption = cap;
+    const fixUrl = u => typeof u === 'string' ? u.replace('/pending/', '/approved/') : u;
+    target.imgUrl = fixUrl(target.imgUrl);
+    target.url = fixUrl(target.url);
+    target.img = fixUrl(target.img);
+    target.src = fixUrl(target.src);
+    target.image = fixUrl(target.image);
+    target.thumb = fixUrl(target.thumb);
+    if (Array.isArray(target.slides)) target.slides = target.slides.map(fixUrl);
+    if (Array.isArray(target.images)) target.images = target.images.map(fixUrl);
+
     if (window.showToast) { window.showToast('Queued!', '#16a34a'); window.hideToast(1200); }
     document.getElementById('inspector').classList.add('hidden');
-    loadAll();
+    renderCurrentPosts();
   } catch (err) {
     if (window.showToast) { window.showToast('Error: ' + err.message, '#dc2626'); window.hideToast(2200); }
     setStatus('Error approving: ' + err.message, true);
