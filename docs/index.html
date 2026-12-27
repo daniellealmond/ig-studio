@@ -452,7 +452,12 @@ window.deletePoolItem = async function(event, relPath, filename) {
         if (body.caption !== undefined) item.caption = body.caption;
         const rawBase = 'https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/';
         if (!item.isCarousel) {
-          item.imgUrl = rawBase + dest; item.url = item.imgUrl; item.img = item.imgUrl; item.src = item.imgUrl; item.image = item.imgUrl; item.slides = [item.imgUrl];
+          item.imgUrl = rawBase + dest; item.url = item.imgUrl; item.img = item.imgUrl; item.src = item.imgUrl; item.image = item.imgUrl; item.thumb = item.imgUrl; item.slides = [item.imgUrl]; item.images = [item.imgUrl];
+        } else {
+          const fixUrl = u => typeof u === 'string' ? u.replace('/pending/', '/approved/') : u;
+          if (Array.isArray(item.slides)) item.slides = item.slides.map(fixUrl);
+          if (Array.isArray(item.images)) item.images = item.images.map(fixUrl);
+          item.imgUrl = fixUrl(item.imgUrl); item.url = item.imgUrl; item.img = item.imgUrl; item.src = item.imgUrl; item.image = item.imgUrl; item.thumb = item.imgUrl;
         }
       }
       await persistStateJson();
