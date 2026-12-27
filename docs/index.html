@@ -144,7 +144,11 @@ window.addEventListener('DOMContentLoaded', loadQueueCfg);
 <div id="statusBar">Loading studio...</div>
 
 <div id="viewGrid">
-  <div id="gridContainer" class="grid"></div>
+  <div id="statusTabs" style="display:flex;gap:8px;max-width:920px;margin:0 auto 14px;">
+  <button type="button" class="tab active" id="tabPending" onclick="setStatusFilter('PENDING')">Pending</button>
+  <button type="button" class="tab" id="tabQueued" onclick="setStatusFilter('APPROVED')">Queued</button>
+</div>
+<div id="gridContainer" class="grid"></div>
   <div id="inspector" class="panel hidden">
     <h3 id="inspTitle" style="margin-top:0;font-size:0.95rem;"></h3>
     <div id="inspSlides" style="display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;"></div>
@@ -549,14 +553,34 @@ function switchTab(tab) {
   document.getElementById('viewPrompt').classList.toggle('hidden', tab !== 'prompt');
 }
 
+let statusFilter = 'PENDING';
+function setStatusFilter(next) {
+  statusFilter = next;
+  const tp = document.getElementById('tabPending');
+  const tq = document.getElementById('tabQueued');
+  if (tp) tp.classList.toggle('active', next === 'PENDING');
+  if (tq) tq.classList.toggle('active', next === 'APPROVED');
+  renderCurrentPosts();
+}
+function updateStatusTabCounts() {
+  const appCount = posts.filter(p => p.status === 'APPROVED').length;
+  const penCount = posts.filter(p => p.status === 'PENDING').length;
+  const tp = document.getElementById('tabPending');
+  const tq = document.getElementById('tabQueued');
+  if (tp) tp.textContent = `Pending (${penCount})`;
+  if (tq) tq.textContent = `Queued (${appCount})`;
+}
+
 function renderCurrentPosts() {
   const grid = document.getElementById('gridContainer');
   grid.innerHTML = '';
+  updateStatusTabCounts();
   const _qSlots = (typeof computeSlotTimes === 'function') ? computeSlotTimes(posts.filter(x => x.status === 'APPROVED').length) : [];
   let _qIdx = 0;
   posts.forEach((item, idx) => {
-    const badge = item.name?.includes('CAROUSEL') ? `CAROUSEL (${item.slides.length})` : item.name?.includes('DIPTYCH') ? 'DIPTYCH' : 'SINGLE';
     const qLabel = item.status === 'APPROVED' ? ('QUEUED · ' + (_qSlots[_qIdx++] || '') + ' GMT').replace(' ·  GMT', '') : '';
+    if (statusFilter === 'APPROVED' ? item.status !== 'APPROVED' : item.status === 'APPROVED') return;
+    const badge = item.name?.includes('CAROUSEL') ? `CAROUSEL (${item.slides.length})` : item.name?.includes('DIPTYCH') ? 'DIPTYCH' : 'SINGLE';
     const div = document.createElement('div');
     div.className = 'tile';
     div.innerHTML = `<img loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src.split('?')[0]+'?r='+Date.now();}" src="${item.slides[0]}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' ? `<span class="status-dot">${qLabel}</span>` : ''}`;
@@ -646,23 +670,7 @@ async function loadAll() {
     posts = data.posts || [];
     document.getElementById('promptEditor').value = data.prompt || '';
 
-    const grid = document.getElementById('gridContainer');
-    grid.innerHTML = '';
-    const _qSlots = (typeof computeSlotTimes === 'function') ? computeSlotTimes(posts.filter(x => x.status === 'APPROVED').length) : [];
-    let _qIdx = 0;
-    posts.forEach((item, idx) => {
-      const badge = item.name?.includes('CAROUSEL') ? `CAROUSEL (${item.slides.length})` : item.name?.includes('DIPTYCH') ? 'DIPTYCH' : 'SINGLE';
-      const qLabel = item.status === 'APPROVED' ? ('QUEUED · ' + (_qSlots[_qIdx++] || '') + ' GMT').replace(' ·  GMT', '') : '';
-      const div = document.createElement('div');
-      div.className = 'tile';
-      div.innerHTML = `<img loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src.split('?')[0]+'?r='+Date.now();}" src="${item.slides[0]}?_t=${Date.now()}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' ? `<span class="status-dot">${qLabel}</span>` : ''}`;
-      div.onclick = () => openInspector(idx);
-      grid.appendChild(div);
-    });
-
-    const appCount = posts.filter(p => p.status === 'APPROVED').length;
-    const penCount = posts.filter(p => p.status === 'PENDING').length;
-    setStatus(posts.length ? `Loaded ${posts.length} post(s) (${appCount} approved, ${penCount} pending). Tap any tile to inspect.` : 'Connected! No posts in pending/ or approved/ yet.');
+    renderCurrentPosts();
   } catch (err) {
     setStatus('Error loading studio: ' + err.message, true);
   }
