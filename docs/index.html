@@ -30,6 +30,9 @@
 /* Modal overlay styling for #inspector */
 #inspector:not(.hidden) {
   position: fixed !important;
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
   inset: 0;
   z-index: 9990;
   background: rgba(9, 9, 11, 0.78);
@@ -1112,6 +1115,7 @@ setInterval(() => {
   inner.appendChild(closeBtn);
   while (insp.firstChild) inner.appendChild(insp.firstChild);
   insp.appendChild(inner);
+  document.body.appendChild(insp);
 
   // Click on dimmed backdrop to close
   insp.addEventListener('click', (e) => {
