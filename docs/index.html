@@ -448,7 +448,13 @@ window.deletePoolItem = async function(event, relPath, filename) {
     if (url.includes('/local/approve')) {
       const rel = resolveRel(body);
       const dest = rel.replace(/^pending\//, 'approved/');
-      await moveAsset(rel, dest, body.caption);
+      if (rel !== dest) {
+        await moveAsset(rel, dest, body.caption);
+      } else if (body.caption !== undefined) {
+        const txtPath = rel.endsWith('_CAROUSEL') ? (rel + '/caption.txt') : rel.replace(/\.[^.]+$/, '.txt');
+        let sha; try { sha = (await getFile(txtPath)).sha; } catch (e) {}
+        await putFile(txtPath, strToB64(body.caption || ''), 'Update caption via Pages', sha);
+      }
       const item = st.posts.find(x => x.relPath === rel);
       if (item) {
         item.relPath = dest; item.path = dest; item.status = 'APPROVED'; item.folder = 'approved'; item.state = 'APPROVED';
