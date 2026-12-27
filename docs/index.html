@@ -331,7 +331,10 @@ window.deletePoolItem = async function(event, relPath, filename) {
         await delFile(f.path, 'Clean ' + f.path, gf.sha);
       }
     } else {
-      const gf = await getFile(oldRel);
+      let gf;
+    try { gf = await getFile(oldRel); } catch (e) {
+      try { await getFile(newRel); return; } catch (e2) { throw e; }
+    }
       let destSha; try { destSha = (await getFile(newRel)).sha; } catch (e) {}
       await putFile(newRel, gf.b64, 'Move ' + oldRel, destSha);
       await delFile(oldRel, 'Clean ' + oldRel, gf.sha);
