@@ -463,6 +463,9 @@ window.deletePoolItem = async function(event, relPath, filename) {
         item.relPath = dest; item.path = dest; item.status = 'APPROVED'; item.folder = 'approved'; item.state = 'APPROVED';
         item.approved = true; item.isApproved = true;
         if (body.caption !== undefined) item.caption = body.caption;
+        // Append newly approved item to the end of the queue
+        const idxInSt = st.posts.indexOf(item);
+        if (idxInSt !== -1) { st.posts.splice(idxInSt, 1); st.posts.push(item); }
         const rawBase = 'https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/';
         if (!item.isCarousel) {
           item.imgUrl = rawBase + dest; item.url = item.imgUrl; item.img = item.imgUrl; item.src = item.imgUrl; item.image = item.imgUrl; item.thumb = item.imgUrl; item.slides = [item.imgUrl]; item.images = [item.imgUrl];
@@ -736,6 +739,9 @@ async function approveSelected() {
     target.approved = true;
     target.isApproved = true;
     target.caption = cap;
+    // Append newly approved item to the end of the local queue
+    const idxInLocal = posts.indexOf(target);
+    if (idxInLocal !== -1) { posts.splice(idxInLocal, 1); posts.push(target); }
     const fixUrl = u => typeof u === 'string' ? u.replace('/pending/', '/approved/') : u;
     target.imgUrl = fixUrl(target.imgUrl);
     target.url = fixUrl(target.url);
