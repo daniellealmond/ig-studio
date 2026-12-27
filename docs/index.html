@@ -700,10 +700,22 @@ async function saveCaptionOnly() {
 
 async function approveSelected() {
   if (!selected) return;
+  const btn = document.getElementById('btnApprove');
+  const origText = btn ? btn.textContent : 'Approve & Queue';
+  if (btn) { btn.disabled = true; btn.textContent = 'Working…'; btn.style.opacity = '0.6'; }
+  if (window.showToast) window.showToast('Approving & queueing…', '#16a34a');
   setStatus('Approving & pushing to GitHub...');
-  await postJson('/local/approve', { relPath: selected.relPath, caption: document.getElementById('inspCaption').value });
-  document.getElementById('inspector').classList.add('hidden');
-  loadAll();
+  try {
+    await postJson('/local/approve', { relPath: selected.relPath, caption: document.getElementById('inspCaption').value });
+    if (window.showToast) { window.showToast('Queued!', '#16a34a'); window.hideToast(1200); }
+    document.getElementById('inspector').classList.add('hidden');
+    loadAll();
+  } catch (err) {
+    if (window.showToast) { window.showToast('Error: ' + err.message, '#dc2626'); window.hideToast(2200); }
+    setStatus('Error approving: ' + err.message, true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = origText; btn.style.opacity = '1'; }
+  }
 }
 
 async function rejectSelected() {
