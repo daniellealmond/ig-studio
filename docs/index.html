@@ -115,7 +115,8 @@
 let qCfg = { active: false, postsPerDay: 2, startHour: 9, endHour: 21, postNow: false, lastPostedAt: '' };
 function initQueueSelects() {
   const s = document.getElementById('qStartHour'), e = document.getElementById('qEndHour');
-  if (!s || s.options.length) return;
+  if (!s || !e || (s.options.length === 48 && e.options.length === 48)) return;
+  s.innerHTML = ''; e.innerHTML = '';
   for (let i = 0; i < 48; i++) {
     const val = i * 0.5;
     const hh = String(Math.floor(val)).padStart(2, '0');
@@ -152,8 +153,13 @@ function renderQueueBar() {
   btn.textContent = qCfg.active ? 'Active' : 'Paused';
   btn.style.background = qCfg.active ? '#16a34a' : '#3f3f46';
   document.getElementById('qPerDay').value = String(qCfg.postsPerDay || 2);
-  document.getElementById('qStartHour').value = String(qCfg.startHour ?? 9);
-  document.getElementById('qEndHour').value = String(qCfg.endHour ?? 21);
+  const snapHalf = (v, def) => {
+    const n = Number(v);
+    const x = Number.isFinite(n) ? Math.round(n * 2) / 2 : def;
+    return String(Math.max(0, Math.min(23.5, x)));
+  };
+  document.getElementById('qStartHour').value = snapHalf(qCfg.startHour, 9);
+  document.getElementById('qEndHour').value = snapHalf(qCfg.endHour, 21);
   const queued = (typeof posts !== 'undefined' ? posts.filter(p => p.status === 'APPROVED') : []);
   const slots = computeSlotTimes(queued.length);
   document.getElementById('qNextSlot').textContent = !queued.length ? 'Queue empty' : (qCfg.active ? 'Next: ' + slots[0] : 'Paused (' + queued.length + ' waiting)');
