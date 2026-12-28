@@ -116,10 +116,13 @@ let qCfg = { active: false, postsPerDay: 2, startHour: 9, endHour: 21, postNow: 
 function initQueueSelects() {
   const s = document.getElementById('qStartHour'), e = document.getElementById('qEndHour');
   if (!s || s.options.length) return;
-  for (let h = 0; h < 24; h++) {
-    const lbl = String(h).padStart(2,'0') + ':00';
-    s.add(new Option(lbl, h));
-    e.add(new Option(lbl, h));
+  for (let i = 0; i < 48; i++) {
+    const val = i * 0.5;
+    const hh = String(Math.floor(val)).padStart(2, '0');
+    const mm = (i % 2) ? '30' : '00';
+    const lbl = hh + ':' + mm;
+    s.add(new Option(lbl, val));
+    e.add(new Option(lbl, val));
   }
 }
 function computeSlotTimes(count) {
@@ -1130,38 +1133,6 @@ setInterval(() => {
   });
 })();
 </script>
-
-
-<script>
-(function() {
-  function fillHalfHourOptions(el) {
-    if (!el || el.dataset.halfHourPatched) return;
-    el.dataset.halfHourPatched = '1';
-    const prev = el.value;
-    el.innerHTML = '';
-    for (let h = 0; h < 24; h++) {
-      for (const m of [0, 30]) {
-        const val = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-        const opt = document.createElement('option');
-        opt.value = val;
-        opt.textContent = val;
-        el.appendChild(opt);
-      }
-    }
-    if (prev) {
-      const normalized = /^\d{1,2}$/.test(prev) ? `${String(prev).padStart(2, '0')}:00` : prev;
-      el.value = normalized;
-    }
-  }
-  const patch = () => {
-    fillHalfHourOptions(document.getElementById('qStartHour'));
-    fillHalfHourOptions(document.getElementById('qEndHour'));
-  };
-  patch();
-  window.addEventListener('load', () => setTimeout(patch, 400));
-})();
-</script>
-
 </body>
 
 
