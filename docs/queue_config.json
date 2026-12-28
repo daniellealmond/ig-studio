@@ -1,8 +1,8 @@
 {
   "active": true,
   "postsPerDay": 3,
-  "startHour": null,
-  "endHour": 0,
+  "startHour": 0,
+  "endHour": null,
   "postNow": false,
   "lastPostedAt": ""
 }
