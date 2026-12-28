@@ -132,14 +132,16 @@ function computeSlotTimes(count) {
   const start = Number(qCfg.startHour ?? 9), end = Math.max(start + 0.5, Number(qCfg.endHour ?? 21));
   const perDay = Math.max(1, Number(qCfg.postsPerDay || 2));
   const stepHrs = (end - start) / perDay;
+  const setFracHour = (d, h) => d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0);
   let cur = new Date();
   cur.setMinutes(0, 0, 0);
-  if (cur.getHours() < start) cur.setHours(start);
+  if (cur.getHours() + cur.getMinutes() / 60 < start) setFracHour(cur, start);
   else cur = new Date(cur.getTime() + stepHrs * 3600000);
   for (let i = 0; i < count; i++) {
-    if (cur.getHours() >= end || cur.getHours() < start) {
+    const curHr = cur.getHours() + cur.getMinutes() / 60;
+    if (curHr >= end || curHr < start) {
       cur.setDate(cur.getDate() + 1);
-      cur.setHours(start, 0, 0, 0);
+      setFracHour(cur, start);
     }
     const dayLbl = cur.toDateString() === new Date().toDateString() ? 'Today' : cur.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
     slots.push(dayLbl + ' ' + String(cur.getHours()).padStart(2,'0') + ':' + String(cur.getMinutes()).padStart(2,'0'));
