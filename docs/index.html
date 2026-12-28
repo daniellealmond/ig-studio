@@ -129,7 +129,7 @@ function initQueueSelects() {
 function computeSlotTimes(count) {
   const slots = [];
   if (!count) return slots;
-  const start = Number(qCfg.startHour || 9), end = Math.max(start + 1, Number(qCfg.endHour || 21));
+  const start = Number(qCfg.startHour ?? 9), end = Math.max(start + 0.5, Number(qCfg.endHour ?? 21));
   const perDay = Math.max(1, Number(qCfg.postsPerDay || 2));
   const stepHrs = (end - start) / perDay;
   let cur = new Date();
