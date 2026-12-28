@@ -1,8 +1,8 @@
 {
   "active": true,
   "postsPerDay": 3,
-  "startHour": 10,
+  "startHour": 10.5,
   "endHour": 10.5,
   "postNow": false,
-  "lastPostedAt": "2026-12-28T10:09:55.052312"
+  "lastPostedAt": ""
 }
