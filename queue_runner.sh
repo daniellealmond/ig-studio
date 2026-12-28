@@ -1,0 +1,47 @@
+#!/bin/zsh
+set -euo pipefail
+REPO_DIR="$HOME/ig-studio"
+cd "$REPO_DIR"
+git pull --rebase --autostash >/dev/null 2>&1 || true
+
+SHOULD_RUN=$(python3 - <<'PY'
+import json, pathlib, datetime
+cfg_path = pathlib.Path("docs/queue_config.json")
+if not cfg_path.exists():
+    print("NO"); raise SystemExit
+cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+now = datetime.datetime.now()
+
+if cfg.get("postNow"):
+    cfg["postNow"] = False
+    cfg["lastPostedAt"] = now.isoformat()
+    cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    print("YES"); raise SystemExit
+
+if not cfg.get("active"):
+    print("NO"); raise SystemExit
+
+start = float(cfg.get("startHour", 9))
+end = float(cfg.get("endHour", 21))
+now_hr = now.hour + now.minute / 60.0
+if not (start <= now_hr < end):
+    print("NO"); raise SystemExit
+
+per_day = max(1, int(cfg.get("postsPerDay", 2)))
+interval_hrs = (end - start) / per_day
+last_str = cfg.get("lastPostedAt") or ""
+if last_str:
+    last_dt = datetime.datetime.fromisoformat(last_str)
+    if (now - last_dt).total_seconds() < interval_hrs * 3600 - 300:
+        print("NO"); raise SystemExit
+
+cfg["lastPostedAt"] = now.isoformat()
+cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+print("YES")
+PY
+)
+
+if [ "$SHOULD_RUN" = "YES" ]; then
+  git add docs/queue_config.json && git commit -m "Record queue slot trigger" && git push >/dev/null 2>&1 || true
+  "$REPO_DIR/post_next.sh"
+fi
