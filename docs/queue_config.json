@@ -2,7 +2,7 @@
   "active": true,
   "postsPerDay": 3,
   "startHour": 10,
-  "endHour": 21,
+  "endHour": 10.5,
   "postNow": false,
   "lastPostedAt": ""
 }
