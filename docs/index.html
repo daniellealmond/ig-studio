@@ -823,14 +823,20 @@ async function approveSelected() {
 }
 
 async function rejectSelected() {
-  if (window.showToast) window.showToast('Deleting…', '#dc2626');
   if (!selected) return;
+  if (window.showToast) window.showToast('Deleting…', '#dc2626');
   const target = selected;
   setStatus('Rejecting ' + target.name + '...');
-  await postJson('/local/reject', { relPath: target.relPath });
-  posts = posts.filter(x => x.relPath !== target.relPath && x.name !== target.name);
-  document.getElementById('inspector').classList.add('hidden');
-  renderCurrentPosts();
+  try {
+    await postJson('/local/reject', { relPath: target.relPath });
+    posts = posts.filter(x => x.relPath !== target.relPath && x.name !== target.name);
+    document.getElementById('inspector').classList.add('hidden');
+    renderCurrentPosts();
+    if (window.showToast) { window.showToast('Deleted!', '#16a34a'); window.hideToast(1200); }
+  } catch (err) {
+    if (window.showToast) { window.showToast('Error: ' + err.message, '#dc2626'); window.hideToast(2200); }
+    setStatus('Error rejecting: ' + err.message, true);
+  }
 }
 
 async function savePrompt() {
