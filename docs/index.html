@@ -253,12 +253,17 @@ window.addEventListener('DOMContentLoaded', loadQueueCfg);
 
 <script>
 
+window.__igToastTimer = null;
 window.showToast = function(msg, bg='#1f2937') {
   const el = document.getElementById('igToast');
   if (!el) return;
   el.textContent = msg;
   el.style.background = bg;
   el.style.display = 'block';
+  if (window.__igToastTimer) { clearTimeout(window.__igToastTimer); window.__igToastTimer = null; }
+  if (String(msg).includes('Deleting')) {
+    window.__igToastTimer = setTimeout(() => { el.style.display = 'none'; }, 4000);
+  }
 };
 window.hideToast = function(delay=900) {
   setTimeout(() => {
