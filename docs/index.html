@@ -1131,6 +1131,37 @@ setInterval(() => {
 })();
 </script>
 
+
+<script>
+(function() {
+  function fillHalfHourOptions(el) {
+    if (!el || el.dataset.halfHourPatched) return;
+    el.dataset.halfHourPatched = '1';
+    const prev = el.value;
+    el.innerHTML = '';
+    for (let h = 0; h < 24; h++) {
+      for (const m of [0, 30]) {
+        const val = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = val;
+        el.appendChild(opt);
+      }
+    }
+    if (prev) {
+      const normalized = /^\d{1,2}$/.test(prev) ? `${String(prev).padStart(2, '0')}:00` : prev;
+      el.value = normalized;
+    }
+  }
+  const patch = () => {
+    fillHalfHourOptions(document.getElementById('qStartHour'));
+    fillHalfHourOptions(document.getElementById('qEndHour'));
+  };
+  patch();
+  window.addEventListener('load', () => setTimeout(patch, 400));
+})();
+</script>
+
 </body>
 
 
