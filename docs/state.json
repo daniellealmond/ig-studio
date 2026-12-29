@@ -1,42 +1,6 @@
 {
   "posts": [
     {
-      "id": "03_003_20240907_152006_SINGLE.jpg",
-      "filename": "03_003_20240907_152006_SINGLE.jpg",
-      "name": "03_003_20240907_152006_SINGLE.jpg",
-      "relPath": "approved/03_003_20240907_152006_SINGLE.jpg",
-      "path": "approved/03_003_20240907_152006_SINGLE.jpg",
-      "status": "APPROVED",
-      "folder": "approved",
-      "state": "APPROVED",
-      "approved": true,
-      "isApproved": true,
-      "isCarousel": false,
-      "carousel": false,
-      "slideCount": 1,
-      "slides": [
-        "https://raw.githubusercontent.com/daniellealmond/ig-studio/main/approved/03_003_20240907_152006_SINGLE.jpg"
-      ],
-      "images": [
-        "https://raw.githubusercontent.com/daniellealmond/ig-studio/main/approved/03_003_20240907_152006_SINGLE.jpg"
-      ],
-      "imgUrl": "https://raw.githubusercontent.com/daniellealmond/ig-studio/main/approved/03_003_20240907_152006_SINGLE.jpg",
-      "url": "https://raw.githubusercontent.com/daniellealmond/ig-studio/main/approved/03_003_20240907_152006_SINGLE.jpg",
-      "img": "https://raw.githubusercontent.com/daniellealmond/ig-studio/main/approved/03_003_20240907_152006_SINGLE.jpg",
-      "src": "https://raw.githubusercontent.com/daniellealmond/ig-studio/main/approved/03_003_20240907_152006_SINGLE.jpg",
-      "image": "https://raw.githubusercontent.com/daniellealmond/ig-studio/main/approved/03_003_20240907_152006_SINGLE.jpg",
-      "thumb": "https://raw.githubusercontent.com/daniellealmond/ig-studio/main/approved/03_003_20240907_152006_SINGLE.jpg",
-      "caption": "\ud83d\uddfc\u2601\ufe0f\ud83c\uddeb\ud83c\uddf7",
-      "title": "03_003_20240907_152006_SINGLE.jpg",
-      "label": "03_003_20240907_152006_SINGLE.jpg",
-      "type": "single",
-      "tags": [],
-      "badges": [],
-      "category": "",
-      "notes": "",
-      "date": ""
-    },
-    {
       "id": "04_20240907_162535_SINGLE.jpg",
       "filename": "04_20240907_162535_SINGLE.jpg",
       "name": "04_20240907_162535_SINGLE.jpg",
