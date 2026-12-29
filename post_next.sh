@@ -46,9 +46,9 @@ tell application "Safari"
   set s1 To do JavaScript "
     (() => {
       const svg = document.querySelector('svg[aria-label=\"New post\"], svg[aria-label=\"Create\"]');
-      if (svg) { (svg.closest('a, button, div[role=\"button\"]') || svg).click(); return 'SVG_OK'; }
-      const el = [...document.querySelectorAll('a, button, div[role=\"button\"], span')].find(e => ['Create', 'New post'].includes(e.textContent.trim()));
-      if (el) { (el.closest('a, button, div[role=\"button\"]') || el).click(); return 'TXT_OK'; }
+      if (svg) { (svg.closest('a, button, div[role=button]') || svg).click(); return 'SVG_OK'; }
+      const el = [...document.querySelectorAll('a, button, div[role=button], span')].find(e => ['Create', 'New post'].includes(e.textContent.trim()));
+      if (el) { (el.closest('a, button, div[role=button]') || el).click(); return 'TXT_OK'; }
       return 'NO_CREATE';
     })();
   " in current tab of front window
@@ -59,8 +59,8 @@ delay 2
 tell application "Safari"
   set s2 to do JavaScript "
     (() => {
-      const postEl = [...document.querySelectorAll('a, button, div[role=\"button\"], span')].find(e => e.textContent.trim() === 'Post');
-      if (postEl) { (postEl.closest('a, button, div[role=\"button\"]') || postEl).click(); return 'POST_OK'; }
+      const postEl = [...document.querySelectorAll('a, button, div[role=button], span')].find(e => e.textContent.trim() === 'Post');
+      if (postEl) { (postEl.closest('a, button, div[role=button]') || postEl).click(); return 'POST_OK'; }
       return 'NO_POST_SUB';
     })();
   " in current tab of front window
@@ -93,9 +93,9 @@ delay 4
 tell application "Safari"
   do JavaScript "
     (() => {
-      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop();
+      const dlg = [...document.querySelectorAll('div[role=dialog]')].pop();
       if (!dlg) return 'NO_DLG';
-      const cropBtn = dlg.querySelector('svg[aria-label=\"Select crop\"]')?.closest('button, div[role=\"button\"]');
+      const cropBtn = dlg.querySelector('svg[aria-label=\"Select crop\"]')?.closest('button, div[role=button]');
       if (cropBtn) cropBtn.click();
     })();
   " in current tab of front window
@@ -105,10 +105,10 @@ delay 1
 tell application "Safari"
   do JavaScript "
     (() => {
-      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop();
+      const dlg = [...document.querySelectorAll('div[role=dialog]')].pop();
       if (!dlg) return 'NO_DLG';
-      const origBtn = [...dlg.querySelectorAll('button, div[role=\"button\"], span')].find(e => ['Original', '4:5'].includes(e.textContent.trim()));
-      if (origBtn) (origBtn.closest('button, div[role=\"button\"]') || origBtn).click();
+      const origBtn = [...dlg.querySelectorAll('button, div[role=button], span')].find(e => ['Original', '4:5'].includes(e.textContent.trim()));
+      if (origBtn) (origBtn.closest('button, div[role=button]') || origBtn).click();
     })();
   " in current tab of front window
 end tell
@@ -117,9 +117,9 @@ delay 1
 tell application "Safari"
   do JavaScript "
     (() => {
-      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop();
+      const dlg = [...document.querySelectorAll('div[role=dialog]')].pop();
       if (!dlg) return 'NO_DLG';
-      const next1 = [...dlg.querySelectorAll('div[role=\"button\"], button')].find(e => e.textContent.trim() === 'Next');
+      const next1 = [...dlg.querySelectorAll('div[role=button], button')].find(e => e.textContent.trim() === 'Next');
       if (next1) next1.click();
     })();
   " in current tab of front window
@@ -129,9 +129,9 @@ delay 3
 tell application "Safari"
   do JavaScript "
     (() => {
-      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop();
+      const dlg = [...document.querySelectorAll('div[role=dialog]')].pop();
       if (!dlg) return 'NO_DLG';
-      const next2 = [...dlg.querySelectorAll('div[role=\"button\"], button')].find(e => e.textContent.trim() === 'Next');
+      const next2 = [...dlg.querySelectorAll('div[role=button], button')].find(e => e.textContent.trim() === 'Next');
       if (next2) next2.click();
     })();
   " in current tab of front window
@@ -141,7 +141,7 @@ delay 3
 tell application "Safari"
   do JavaScript "
     (() => {
-      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop();
+      const dlg = [...document.querySelectorAll('div[role=dialog]')].pop();
       if (!dlg) return 'NO_DLG';
       const box = dlg.querySelector('div[aria-label=\"Write a caption...\"], div[role=\"textbox\"][contenteditable=\"true\"]');
       if (box) {
@@ -167,9 +167,9 @@ delay 2
 tell application "Safari"
   do JavaScript "
     (() => {
-      const dlg = [...document.querySelectorAll('div[role=\"dialog\"]')].pop();
+      const dlg = [...document.querySelectorAll('div[role=dialog]')].pop();
       if (!dlg) return 'NO_DLG';
-      const shareBtn = [...dlg.querySelectorAll('div[role=\"button\"], button')].find(e => e.textContent.trim() === 'Share');
+      const shareBtn = [...dlg.querySelectorAll('div[role=button], button')].find(e => e.textContent.trim() === 'Share');
       if (shareBtn) shareBtn.click();
     })();
   " in current tab of front window
@@ -178,7 +178,7 @@ delay 4
 
 tell application "Safari"
   return do JavaScript "
-    (/post\\s+shared|your\\s+post\\s+has\\s+been\\s+shared|reel\\s+shared/i.test(document.body.innerText) || !document.querySelector('div[role=\"dialog\"]')) ? 'CONFIRMED' : 'NOT_CONFIRMED';
+    (/post\\s+shared|your\\s+post\\s+has\\s+been\\s+shared|reel\\s+shared/i.test(document.body.innerText) || !document.querySelector('div[role=dialog]')) ? 'CONFIRMED' : 'NOT_CONFIRMED';
   " in current tab of front window
 end tell
 APPLESCRIPT
