@@ -133,18 +133,30 @@ function computeSlotTimes(count) {
   const perDay = Math.max(1, Number(qCfg.postsPerDay || 2));
   const stepHrs = (end - start) / perDay;
   const setFracHour = (d, h) => d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0);
+  const now = new Date();
+  const todayStr = now.toISOString().slice(0, 10);
+  const postedToday = (qCfg.lastPostedDate === todayStr) ? Number(qCfg.postedToday || 0) : 0;
+  let remainingToday = Math.max(0, perDay - postedToday);
   let cur = new Date();
   cur.setMinutes(0, 0, 0);
-  if (cur.getHours() + cur.getMinutes() / 60 < start) setFracHour(cur, start);
-  else cur = new Date(cur.getTime() + stepHrs * 3600000);
+  if (remainingToday <= 0) {
+    cur.setDate(cur.getDate() + 1);
+    setFracHour(cur, start);
+  } else if (cur.getHours() + cur.getMinutes() / 60 < start) {
+    setFracHour(cur, start);
+  } else {
+    cur = new Date(cur.getTime() + stepHrs * 3600000);
+  }
   for (let i = 0; i < count; i++) {
     const curHr = cur.getHours() + cur.getMinutes() / 60;
-    if (curHr >= end || curHr < start) {
+    const isToday = cur.toDateString() === now.toDateString();
+    if (curHr >= end || curHr < start || (isToday && remainingToday <= 0)) {
       cur.setDate(cur.getDate() + 1);
       setFracHour(cur, start);
     }
-    const dayLbl = cur.toDateString() === new Date().toDateString() ? 'Today' : cur.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    const dayLbl = cur.toDateString() === now.toDateString() ? 'Today' : cur.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
     slots.push(dayLbl + ' ' + String(cur.getHours()).padStart(2,'0') + ':' + String(cur.getMinutes()).padStart(2,'0'));
+    if (cur.toDateString() === now.toDateString()) remainingToday--;
     cur = new Date(cur.getTime() + stepHrs * 3600000);
   }
   return slots;
