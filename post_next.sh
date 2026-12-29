@@ -28,6 +28,8 @@ fi
 FILES_JSON=$(python3 -c 'import base64,json,pathlib;stage=pathlib.Path.home()/"ig-studio"/"stage_tmp";print(json.dumps([{"name":f.name,"b64":base64.b64encode(f.read_bytes()).decode("ascii")}for f in sorted(stage.glob("*.jpg"))]))')
 FILES_B64=$(printf "%s" "$FILES_JSON" | base64 | tr -d '\n')
 CAPTION_B64=$(printf "%s" "$CAPTION" | base64 | tr -d '\n')
+printf "%s" "$FILES_B64" > /tmp/ig_files.b64
+printf "%s" "$CAPTION_B64" > /tmp/ig_caption.b64
 
 echo "1/4 Staging $NEXT_ITEM..."
 caffeinate -u -t 120 &
@@ -71,7 +73,7 @@ delay 2
 tell application "Safari"
   set s3 to do JavaScript "
     (() => {
-      const jsonStr = new TextDecoder('utf-8').decode(Uint8Array.from(atob('$FILES_B64'), c => c.charCodeAt(0)));
+      const jsonStr = new TextDecoder('utf-8').decode(Uint8Array.from(atob('" & (read POSIX file "/tmp/ig_files.b64" as «class utf8») & "'), c => c.charCodeAt(0)));
       const items = JSON.parse(jsonStr);
       const dt = new DataTransfer();
       for (const item of items) {
@@ -147,7 +149,7 @@ tell application "Safari"
       if (box) {
         box.focus();
         box.click();
-        const bytes = Uint8Array.from(atob('$CAPTION_B64'), c => c.charCodeAt(0));
+        const bytes = Uint8Array.from(atob('" & (read POSIX file "/tmp/ig_caption.b64" as «class utf8») & "'), c => c.charCodeAt(0));
         const txt = new TextDecoder('utf-8').decode(bytes);
         try {
           const dt = new DataTransfer();
