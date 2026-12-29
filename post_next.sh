@@ -180,7 +180,7 @@ delay 4
 
 tell application "Safari"
   return do JavaScript "
-    (/post\\s+shared|your\\s+post\\s+has\\s+been\\s+shared|reel\\s+shared/i.test(document.body.innerText) || !document.querySelector('div[role=dialog]')) ? 'CONFIRMED' : 'NOT_CONFIRMED';
+    (/post shared|your post has been shared|reel shared/i.test(document.body.innerText) || !document.querySelector('div[role=dialog]')) ? 'CONFIRMED' : 'NOT_CONFIRMED';
   " in current tab of front window
 end tell
 APPLESCRIPT
