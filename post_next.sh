@@ -30,6 +30,7 @@ FILES_B64=$(printf "%s" "$FILES_JSON" | base64 | tr -d '\n')
 CAPTION_B64=$(printf "%s" "$CAPTION" | base64 | tr -d '\n')
 printf "%s" "$FILES_B64" > /tmp/ig_files.b64
 printf "%s" "$CAPTION_B64" > /tmp/ig_caption.b64
+printf "%s" "$CAPTION" | pbcopy
 
 touch /tmp/igstudio_posted.log
 if grep -Fxq "$NEXT_ITEM" /tmp/igstudio_posted.log; then
@@ -107,6 +108,13 @@ tell application "Safari"
     })();
   " in current tab of front window
 end tell
+delay 0.5
+tell application "System Events"
+  tell process "Safari"
+    set frontmost to true
+    keystroke "v" using command down
+  end tell
+end tell
 delay 1
 
 tell application "Safari"
@@ -154,12 +162,7 @@ tell application "Safari"
       if (box) {
         box.focus();
         box.click();
-        const bytes = Uint8Array.from(atob('" & (read POSIX file "/tmp/ig_caption.b64" as «class utf8») & "'), c => c.charCodeAt(0));
-        const txt = new TextDecoder('utf-8').decode(bytes);
-        try {
-          const dt = new DataTransfer();
-          dt.setData('text/plain', txt);
-          box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+        // Focus only; native Cmd+V paste happens via System Events below
         } catch (e) {}
         if (!box.textContent || !box.textContent.trim()) {
           document.execCommand('insertText', false, txt);
