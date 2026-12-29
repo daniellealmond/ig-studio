@@ -162,17 +162,20 @@ tell application "Safari"
       if (box) {
         box.focus();
         box.click();
-        // Focus only; native Cmd+V paste happens via System Events below
-        } catch (e) {}
-        if (!box.textContent || !box.textContent.trim()) {
-          document.execCommand('insertText', false, txt);
-        }
-        box.dispatchEvent(new Event('input', { bubbles: true }));
+        return 'FOCUSED';
       }
+      return 'NO_BOX';
     })();
   " in current tab of front window
 end tell
-delay 2
+delay 0.5
+tell application "System Events"
+  tell process "Safari"
+    set frontmost to true
+    keystroke "v" using command down
+  end tell
+end tell
+delay 1.5
 
 tell application "Safari"
   do JavaScript "
