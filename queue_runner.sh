@@ -11,14 +11,28 @@ if not cfg_path.exists():
     print("NO"); raise SystemExit
 cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
 now = datetime.datetime.now()
+today_str = now.date().isoformat()
+
+# Reset daily counter automatically on a new day
+if cfg.get("lastPostedDate") != today_str:
+    cfg["lastPostedDate"] = today_str
+    cfg["postedToday"] = 0
+
+posted_today = int(cfg.get("postedToday", 0))
+per_day = max(1, int(cfg.get("postsPerDay", 2)))
 
 if cfg.get("postNow"):
     cfg["postNow"] = False
     cfg["lastPostedAt"] = now.isoformat()
-    cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    cfg["lastPostedDate"] = today_str
+    cfg["postedToday"] = posted_today + 1
+    cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
     print("YES"); raise SystemExit
 
 if not cfg.get("active"):
+    print("NO"); raise SystemExit
+
+if posted_today >= per_day:
     print("NO"); raise SystemExit
 
 start = float(cfg.get("startHour", 9))
@@ -27,7 +41,6 @@ now_hr = now.hour + now.minute / 60.0
 if not (start <= now_hr < end):
     print("NO"); raise SystemExit
 
-per_day = max(1, int(cfg.get("postsPerDay", 2)))
 interval_hrs = (end - start) / per_day
 last_str = cfg.get("lastPostedAt") or ""
 if last_str:
@@ -36,7 +49,9 @@ if last_str:
         print("NO"); raise SystemExit
 
 cfg["lastPostedAt"] = now.isoformat()
-cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+cfg["lastPostedDate"] = today_str
+cfg["postedToday"] = posted_today + 1
+cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
 print("YES")
 PY
 )
