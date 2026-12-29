@@ -2,7 +2,7 @@
   "active": true,
   "postsPerDay": 9,
   "startHour": 12,
-  "endHour": 12,
+  "endHour": 12.5,
   "postNow": false,
   "lastPostedAt": "",
   "lastPostedDate": "2026-12-29",
