@@ -663,13 +663,28 @@ function renderCurrentPosts() {
   updateStatusTabCounts();
   const _qSlots = (typeof computeSlotTimes === 'function') ? computeSlotTimes(posts.filter(x => x.status === 'APPROVED').length) : [];
   let _qIdx = 0;
-  posts.forEach((item, idx) => {
-    const qLabel = item.status === 'APPROVED' ? ('QUEUED · ' + (_qSlots[_qIdx++] || '') + ' GMT').replace(' ·  GMT', '') : '';
-    if (statusFilter === 'APPROVED' ? item.status !== 'APPROVED' : item.status === 'APPROVED') return;
+  const _qLabels = {};
+  posts.forEach((item) => {
+    if (item.status === 'APPROVED') {
+      _qLabels[item.id || item.name] = ('QUEUED · ' + (_qSlots[_qIdx++] || '') + ' GMT').replace(' ·  GMT', '');
+    }
+  });
+  let ordered = [];
+  if (statusFilter === 'APPROVED') {
+    const approved = posts.filter(x => x.status === 'APPROVED').slice().reverse();
+    const posted = posts.filter(x => x.status === 'POSTED').slice().reverse();
+    ordered = approved.concat(posted);
+  } else {
+    ordered = posts.filter(x => x.status !== 'APPROVED' && x.status !== 'POSTED');
+  }
+  ordered.forEach((item) => {
+    const idx = posts.indexOf(item);
+    const qLabel = _qLabels[item.id || item.name] || '';
+    const isPosted = item.status === 'POSTED';
     const badge = item.name?.includes('CAROUSEL') ? `CAROUSEL (${item.slides.length})` : item.name?.includes('DIPTYCH') ? 'DIPTYCH' : 'SINGLE';
     const div = document.createElement('div');
     div.className = 'tile';
-    div.innerHTML = `<img loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src.split('?')[0]+'?r='+Date.now();}" src="${item.slides[0]}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' ? `<span class="status-dot">${qLabel}</span>` : ''}`;
+    div.innerHTML = `<img loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src.split('?')[0]+'?r='+Date.now();}" src="${item.slides[0]}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' ? `<span class="status-dot">${qLabel}</span>` : isPosted ? `<span class="status-dot" style="background:#52525b;">POSTED</span>` : ''}`;
     div.onclick = () => openInspector(idx);
     grid.appendChild(div);
   });
