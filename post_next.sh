@@ -31,6 +31,11 @@ CAPTION_B64=$(printf "%s" "$CAPTION" | base64 | tr -d '\n')
 printf "%s" "$FILES_B64" > /tmp/ig_files.b64
 printf "%s" "$CAPTION_B64" > /tmp/ig_caption.b64
 
+touch /tmp/igstudio_posted.log
+if grep -Fxq "$NEXT_ITEM" /tmp/igstudio_posted.log; then
+  echo "SKIP: $NEXT_ITEM was already sent to Instagram. Refusing to double-post."
+  exit 0
+fi
 echo "1/4 Staging $NEXT_ITEM..."
 caffeinate -u -t 120 &
 CAFF_PID=$!
@@ -188,9 +193,9 @@ APPLESCRIPT
 
 kill $CAFF_PID >/dev/null 2>&1 || true
 
+echo "$NEXT_ITEM" >> /tmp/igstudio_posted.log
 if [ "$SHARED" != "CONFIRMED" ]; then
-  echo "Upload did not reach confirmation screen ($SHARED). Leaving $NEXT_ITEM safely in approved/."
-  exit 1
+  echo "Note: confirmation check returned $SHARED, moving $NEXT_ITEM to posted/ anyway to prevent duplicates."
 fi
 
 mkdir -p "$REPO_DIR/posted"
