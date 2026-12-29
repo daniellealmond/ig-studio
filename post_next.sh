@@ -45,7 +45,7 @@ delay 6
 tell application "Safari"
   set s1 To do JavaScript "
     (() => {
-      const svg = document.querySelector('svg[aria-label=\"New post\"], svg[aria-label=\"Create\"]');
+      const svg = document.querySelector('svg[aria-label=New\ post], svg[aria-label=Create]');
       if (svg) { (svg.closest('a, button, div[role=button]') || svg).click(); return 'SVG_OK'; }
       const el = [...document.querySelectorAll('a, button, div[role=button], span')].find(e => ['Create', 'New post'].includes(e.textContent.trim()));
       if (el) { (el.closest('a, button, div[role=button]') || el).click(); return 'TXT_OK'; }
@@ -78,7 +78,7 @@ tell application "Safari"
         const bytes = Uint8Array.from(atob(item.b64), c => c.charCodeAt(0));
         dt.items.add(new File([bytes], item.name, { type: 'image/jpeg' }));
       }
-      const inputs = [...document.querySelectorAll('input[type=\"file\"]')];
+      const inputs = [...document.querySelectorAll('input[type=file]')];
       const inp = inputs[inputs.length - 1];
       if (!inp) return 'NO_INPUT';
       inp.files = dt.files;
@@ -95,7 +95,7 @@ tell application "Safari"
     (() => {
       const dlg = [...document.querySelectorAll('div[role=dialog]')].pop();
       if (!dlg) return 'NO_DLG';
-      const cropBtn = dlg.querySelector('svg[aria-label=\"Select crop\"]')?.closest('button, div[role=button]');
+      const cropBtn = dlg.querySelector('svg[aria-label=Select\ crop]')?.closest('button, div[role=button]');
       if (cropBtn) cropBtn.click();
     })();
   " in current tab of front window
@@ -143,7 +143,7 @@ tell application "Safari"
     (() => {
       const dlg = [...document.querySelectorAll('div[role=dialog]')].pop();
       if (!dlg) return 'NO_DLG';
-      const box = dlg.querySelector('div[aria-label=\"Write a caption...\"], div[role=\"textbox\"][contenteditable=\"true\"]');
+      const box = dlg.querySelector('div[aria-label*=Write\ a\ caption], div[role=textbox][contenteditable=true]');
       if (box) {
         box.focus();
         box.click();
