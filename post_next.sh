@@ -149,7 +149,15 @@ tell application "Safari"
         box.click();
         const bytes = Uint8Array.from(atob('$CAPTION_B64'), c => c.charCodeAt(0));
         const txt = new TextDecoder('utf-8').decode(bytes);
-        document.execCommand('insertText', false, txt);
+        try {
+          const dt = new DataTransfer();
+          dt.setData('text/plain', txt);
+          box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+        } catch (e) {}
+        if (!box.textContent || !box.textContent.trim()) {
+          document.execCommand('insertText', false, txt);
+        }
+        box.dispatchEvent(new Event('input', { bubbles: true }));
       }
     })();
   " in current tab of front window
@@ -170,7 +178,7 @@ delay 4
 
 tell application "Safari"
   return do JavaScript "
-    (/post\s+shared|your\s+post\s+has\s+been\s+shared|reel\s+shared/i.test(document.body.innerText) || !document.querySelector('div[role="dialog"]')) ? "CONFIRMED" : "NOT_CONFIRMED";
+    (/post\\s+shared|your\\s+post\\s+has\\s+been\\s+shared|reel\\s+shared/i.test(document.body.innerText) || !document.querySelector('div[role=\"dialog\"]')) ? 'CONFIRMED' : 'NOT_CONFIRMED';
   " in current tab of front window
 end tell
 APPLESCRIPT
