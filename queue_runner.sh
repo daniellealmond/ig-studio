@@ -13,21 +13,16 @@ cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
 now = datetime.datetime.now()
 today_str = now.date().isoformat()
 
-# Reset daily counter automatically on a new day
 if cfg.get("lastPostedDate") != today_str:
     cfg["lastPostedDate"] = today_str
     cfg["postedToday"] = 0
+    cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
 
 posted_today = int(cfg.get("postedToday", 0))
 per_day = max(1, int(cfg.get("postsPerDay", 2)))
 
 if cfg.get("postNow"):
-    cfg["postNow"] = False
-    cfg["lastPostedAt"] = now.isoformat()
-    cfg["lastPostedDate"] = today_str
-    cfg["postedToday"] = posted_today + 1
-    cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-    print("YES"); raise SystemExit
+    print("NOW"); raise SystemExit
 
 if not cfg.get("active"):
     print("NO"); raise SystemExit
@@ -45,18 +40,34 @@ interval_hrs = (end - start) / per_day
 last_str = cfg.get("lastPostedAt") or ""
 if last_str:
     last_dt = datetime.datetime.fromisoformat(last_str)
-    if (now - last_dt).total_seconds() < interval_hrs * 3600 - 300:
+    if (now - last_dt).total_seconds() < interval_hrs * 3600 - 60:
         print("NO"); raise SystemExit
 
-cfg["lastPostedAt"] = now.isoformat()
-cfg["lastPostedDate"] = today_str
-cfg["postedToday"] = posted_today + 1
-cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
 print("YES")
 PY
 )
 
-if [ "$SHOULD_RUN" = "YES" ]; then
-  git add docs/queue_config.json && git commit -m "Record queue slot trigger" && git push >/dev/null 2>&1 || true
-  "$REPO_DIR/post_next.sh"
+if [ "$SHOULD_RUN" = "YES" ] || [ "$SHOULD_RUN" = "NOW" ]; then
+  if "$REPO_DIR/post_next.sh"; then
+    python3 - <<'PY'
+import json, pathlib, datetime
+cfg_path = pathlib.Path("docs/queue_config.json")
+cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+now = datetime.datetime.now()
+today_str = now.date().isoformat()
+if cfg.get("lastPostedDate") != today_str:
+    cfg["postedToday"] = 0
+cfg["postNow"] = False
+cfg["lastPostedAt"] = now.isoformat()
+cfg["lastPostedDate"] = today_str
+cfg["postedToday"] = int(cfg.get("postedToday", 0)) + 1
+cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+PY
+    git add docs/queue_config.json && git commit -m "Record completed queue post" && git push >/dev/null 2>&1 || true
+  else
+    TOPIC="$(cat "$HOME/.igstudio_ntfy" 2>/dev/null || true)"
+    if [ -n "$TOPIC" ]; then
+      curl -fsS -d "IG Studio: post_next.sh failed — check /tmp/igstudio_queue.err" "https://ntfy.sh/$TOPIC" >/dev/null 2>&1 || true
+    fi
+  fi
 fi
