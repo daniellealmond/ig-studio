@@ -217,7 +217,7 @@ python3 - <<'INNER'
 import pathlib, json
 RAW_BASE = "https://raw.githubusercontent.com/daniellealmond/ig-studio/main/"
 posts, pool = [], []
-for status_dir, status_label in (("approved", "APPROVED"), ("pending", "PENDING")):
+for status_dir, status_label in (("approved", "APPROVED"), ("pending", "PENDING"), ("posted", "POSTED")):
     base = pathlib.Path(status_dir)
     if not base.exists(): continue
     for item in sorted(base.iterdir()):
