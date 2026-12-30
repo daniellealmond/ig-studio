@@ -147,40 +147,55 @@ tell application "Safari"
 end tell
 delay 3
 
-if pasteOK is false then
-  set capB64 to ""
+set capB64 to ""
+try
+  set capB64 to (do shell script "tr -d '\\n' < /tmp/ig_caption.b64 2>/dev/null || true")
+end try
+if capB64 is not "" then
   try
-    set capB64 to (do shell script "tr -d '\\n' < /tmp/ig_caption.b64")
+    do shell script "printf '%s' " & quoted form of capB64 & " | base64 -D 2>/dev/null | pbcopy || true"
   end try
-  if capB64 is not "" then
-    tell application "Safari"
-      do JavaScript "
-        (() => {
-          const b64 = \"" & capB64 & "\";
-          const bin = atob(b64.trim());
-          const bytes = new Uint8Array(bin.length);
-          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          const txt = new TextDecoder('utf-8').decode(bytes);
-          const dlg = [...document.querySelectorAll('div[role=dialog]')].pop() || document;
-          const box = dlg.querySelector('div[contenteditable=true], textarea');
-          if (!box) return 'NO_BOX';
-          box.focus();
-          if (box.tagName === 'TEXTAREA') {
-            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-            setter ? setter.call(box, txt) : (box.value = txt);
-            box.dispatchEvent(new Event('input', { bubbles: true }));
-          } else {
-            document.execCommand('selectAll', false, null);
-            if (!document.execCommand('insertText', false, txt)) {
-              box.textContent = txt;
-            }
-            box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: txt }));
-          }
-          return 'OK';
-        })();
-      " in current tab of front window
-    end tell
+  if pasteOK is false then
+    try
+      tell application "System Events"
+        tell process "Safari"
+          set frontmost to true
+          keystroke "v" using command down
+        end tell
+      end tell
+    end try
+    delay 0.5
   end if
+  tell application "Safari"
+    set capRes to do JavaScript "
+      (() => {
+        const b64 = \"" & capB64 & "\";
+        const bin = atob(b64.trim());
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const txt = new TextDecoder('utf-8').decode(bytes);
+        const dlg = [...document.querySelectorAll('div[role=dialog]')].pop() || document;
+        const box = dlg.querySelector('div[contenteditable=true], textarea');
+        if (!box) return 'NO_BOX';
+        box.focus();
+        const current = (box.tagName === 'TEXTAREA' ? box.value : box.textContent) || '';
+        if (current.includes(txt)) return 'ALREADY_OK';
+        if (box.tagName === 'TEXTAREA') {
+          const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+          setter ? setter.call(box, txt) : (box.value = txt);
+          box.dispatchEvent(new Event('input', { bubbles: true }));
+        } else {
+          document.execCommand('selectAll', false, null);
+          if (!document.execCommand('insertText', false, txt)) {
+            box.textContent = txt;
+          }
+          box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: txt }));
+        }
+        return 'INJECTED_OK';
+      })();
+    " in current tab of front window
+    log "cap=" & capRes
+  end tell
 end if
 
 tell application "Safari"
