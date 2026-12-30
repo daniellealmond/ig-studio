@@ -691,12 +691,19 @@ function renderCurrentPosts() {
   const grid = document.getElementById('gridContainer');
   grid.innerHTML = '';
   updateStatusTabCounts();
+  const _qActive = (typeof qCfg !== 'undefined' && qCfg && qCfg.active);
   const _qSlots = (typeof computeSlotTimes === 'function') ? computeSlotTimes(posts.filter(x => x.status === 'APPROVED').length) : [];
   let _qIdx = 0;
   const _qLabels = {};
   posts.forEach((item) => {
     if (item.status === 'APPROVED') {
-      _qLabels[item.id || item.name] = ('QUEUED · ' + (_qSlots[_qIdx++] || '') + ' GMT').replace(' ·  GMT', '');
+      const slot = (_qSlots[_qIdx++] || '').trim();
+      if (_qActive && slot) {
+        const cleanSlot = slot.replace(/\s+GMT$/i, '');
+        _qLabels[item.id || item.name] = `QUEUED · ${cleanSlot} GMT`;
+      } else {
+        _qLabels[item.id || item.name] = 'APPROVED';
+      }
     }
   });
   let ordered = [];
@@ -714,7 +721,7 @@ function renderCurrentPosts() {
     const badge = item.name?.includes('CAROUSEL') ? `CAROUSEL (${item.slides.length})` : item.name?.includes('DIPTYCH') ? 'DIPTYCH' : 'SINGLE';
     const div = document.createElement('div');
     div.className = 'tile';
-    div.innerHTML = `<img loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src.split('?')[0]+'?r='+Date.now();}else if(!this.dataset.fb){this.dataset.fb=1;this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27600%27 height=%27750%27 viewBox=%270 0 600 750%27%3E%3Crect width=%27600%27 height=%27750%27 fill=%27%2318181b%27/%3E%3Ctext x=%2750%25%27 y=%2750%25%27 dominant-baseline=%27middle%27 text-anchor=%27middle%27 fill=%27%23a1a1aa%27 font-family=%27system-ui,sans-serif%27 font-size=%2722%27%3EImage unavailable%3C/text%3E%3C/svg%3E';}" src="${item.slides[0]}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' ? `<span class="status-dot">${qLabel}</span>` : isPosted ? `<span class="status-dot" style="background:#52525b;">POSTED</span>` : ''}`;
+    div.innerHTML = `<img loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src.split('?')[0]+'?r='+Date.now();}else if(!this.dataset.fb){this.dataset.fb=1;this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27600%27 height=%27750%27 viewBox=%270 0 600 750%27%3E%3Crect width=%27600%27 height=%27750%27 fill=%27%2318181b%27/%3E%3Ctext x=%2750%25%27 y=%2750%25%27 dominant-baseline=%27middle%27 text-anchor=%27middle%27 fill=%27%23a1a1aa%27 font-family=%27system-ui,sans-serif%27 font-size=%2722%27%3EImage unavailable%3C/text%3E%3C/svg%3E';}" src="${item.slides[0]}" /><span class="badge">${badge}</span>${item.status === 'APPROVED' && qLabel ? `<span class="status-dot" style="${qLabel === 'APPROVED' ? 'background:#eab308;color:#000;' : ''}">${qLabel}</span>` : isPosted ? `<span class="status-dot" style="background:#52525b;">POSTED</span>` : ''}`;
     div.onclick = () => openInspector(idx);
     grid.appendChild(div);
   });
