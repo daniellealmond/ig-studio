@@ -1,6 +1,6 @@
 {
   "active": true,
-  "postsPerDay": 3,
+  "postsPerDay": 5,
   "startHour": 10,
   "endHour": 10.5,
   "postNow": false,
