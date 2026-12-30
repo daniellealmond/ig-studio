@@ -121,19 +121,6 @@ try
 on error errMsg number errNum
   log "PASTE_ERR " & errNum & ": " & errMsg
 end try
-if pasteOK is false then
-  tell application "Safari"
-    do JavaScript "
-      (async () => {
-        const b64 = await fetch('file:///tmp/ig_caption.b64').then(r => r.text()).catch(() => '');
-        if (!b64) return;
-        const txt = new TextDecoder().decode(Uint8Array.from(atob(b64.trim()), c => c.charCodeAt(0)));
-        const box = document.querySelector('div[role=dialog] div[contenteditable=true], div[role=dialog] textarea');
-        if (box) { box.focus(); document.execCommand('insertText', false, txt); }
-      })();
-    " in current tab of front window
-  end tell
-end if
 delay 1
 
 tell application "Safari"
@@ -159,6 +146,42 @@ tell application "Safari"
   " in current tab of front window
 end tell
 delay 3
+
+if pasteOK is false then
+  set capB64 to ""
+  try
+    set capB64 to (do shell script "tr -d '\\n' < /tmp/ig_caption.b64")
+  end try
+  if capB64 is not "" then
+    tell application "Safari"
+      do JavaScript "
+        (() => {
+          const b64 = \"" & capB64 & "\";
+          const bin = atob(b64.trim());
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const txt = new TextDecoder('utf-8').decode(bytes);
+          const dlg = [...document.querySelectorAll('div[role=dialog]')].pop() || document;
+          const box = dlg.querySelector('div[contenteditable=true], textarea');
+          if (!box) return 'NO_BOX';
+          box.focus();
+          if (box.tagName === 'TEXTAREA') {
+            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+            setter ? setter.call(box, txt) : (box.value = txt);
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+          } else {
+            document.execCommand('selectAll', false, null);
+            if (!document.execCommand('insertText', false, txt)) {
+              box.textContent = txt;
+            }
+            box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: txt }));
+          }
+          return 'OK';
+        })();
+      " in current tab of front window
+    end tell
+  end if
+end if
 
 tell application "Safari"
   do JavaScript "
