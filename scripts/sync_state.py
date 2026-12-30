@@ -5,8 +5,15 @@ RAW_BASE = "https://raw.githubusercontent.com/daniellealmond/ig-studio/main/"
 state_path = pathlib.Path("docs/state.json")
 existing = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {"posts": [], "pool": [], "prompt": ""}
 
+existing_by_rp = {}
+for p in existing.get("posts", []):
+    if isinstance(p, dict):
+        rp = p.get("relPath") or p.get("path")
+        if rp:
+            existing_by_rp[rp] = p
+
 disk_posts = {}
-for status_dir, status_label in (("approved", "APPROVED"), ("pending", "PENDING")):
+for status_dir, status_label in (("approved", "APPROVED"), ("pending", "PENDING"), ("posted", "POSTED")):
     base = pathlib.Path(status_dir)
     if not base.exists():
         continue
@@ -24,6 +31,7 @@ for status_dir, status_label in (("approved", "APPROVED"), ("pending", "PENDING"
                 "relPath": item.as_posix(), "path": item.as_posix(),
                 "status": status_label, "folder": status_dir, "state": status_label,
                 "approved": status_label == "APPROVED", "isApproved": status_label == "APPROVED",
+                "posted": status_label == "POSTED", "isPosted": status_label == "POSTED",
                 "isCarousel": True, "carousel": True, "slideCount": len(slides),
                 "slides": all_u, "images": all_u, "imgUrl": u, "url": u, "img": u,
                 "src": u, "image": u, "thumb": u, "caption": cap, "title": item.name,
@@ -38,6 +46,7 @@ for status_dir, status_label in (("approved", "APPROVED"), ("pending", "PENDING"
                 "relPath": item.as_posix(), "path": item.as_posix(),
                 "status": status_label, "folder": status_dir, "state": status_label,
                 "approved": status_label == "APPROVED", "isApproved": status_label == "APPROVED",
+                "posted": status_label == "POSTED", "isPosted": status_label == "POSTED",
                 "isCarousel": False, "carousel": False, "slideCount": 1,
                 "slides": [u], "images": [u], "imgUrl": u, "url": u, "img": u,
                 "src": u, "image": u, "thumb": u, "caption": cap, "title": item.name,
@@ -47,14 +56,22 @@ for status_dir, status_label in (("approved", "APPROVED"), ("pending", "PENDING"
 
 merged_posts = []
 seen = set()
+
 for p in existing.get("posts", []):
     rp = p.get("relPath") or p.get("path")
     if rp in disk_posts:
-        merged_posts.append(disk_posts[rp])
+        entry = dict(disk_posts[rp])
+        # Preserve any extra metadata (like postedAt/timestamp) from existing record
+        for k in ("postedAt", "publishedAt", "scheduledFor"):
+            if p.get(k) and not entry.get(k):
+                entry[k] = p[k]
+        merged_posts.append(entry)
         seen.add(rp)
+
 for rp, p in disk_posts.items():
     if rp not in seen:
         merged_posts.append(p)
+        seen.add(rp)
 
 existing["posts"] = merged_posts
 state_path.write_text(json.dumps(existing, indent=2), encoding="utf-8")
