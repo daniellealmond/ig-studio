@@ -109,12 +109,31 @@ tell application "Safari"
   " in current tab of front window
 end tell
 delay 0.5
-tell application "System Events"
-  tell process "Safari"
-    set frontmost to true
-    keystroke "v" using command down
+set pasteOK to false
+try
+  tell application "System Events"
+    tell process "Safari"
+      set frontmost to true
+      keystroke "v" using command down
+    end tell
   end tell
-end tell
+  set pasteOK to true
+on error errMsg number errNum
+  log "PASTE_ERR " & errNum & ": " & errMsg
+end try
+if pasteOK is false then
+  tell application "Safari"
+    do JavaScript "
+      (async () => {
+        const b64 = await fetch('file:///tmp/ig_caption.b64').then(r => r.text()).catch(() => '');
+        if (!b64) return;
+        const txt = new TextDecoder().decode(Uint8Array.from(atob(b64.trim()), c => c.charCodeAt(0)));
+        const box = document.querySelector('div[role=dialog] div[contenteditable=true], div[role=dialog] textarea');
+        if (box) { box.focus(); document.execCommand('insertText', false, txt); }
+      })();
+    " in current tab of front window
+  end tell
+end if
 delay 1
 
 tell application "Safari"
