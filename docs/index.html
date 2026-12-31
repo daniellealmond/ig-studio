@@ -812,12 +812,41 @@ function applySavedOrder(list, order) {
   const keyOf = (x) => x.relPath || ((x.folder || (x.status || 'pending').toLowerCase()) + '/' + (x.filename || x.id));
   return [...list].sort((a, b) => (rank.get(keyOf(a)) ?? 999999) - (rank.get(keyOf(b)) ?? 999999));
 }
+
+async function publishOrderDraft() {
+  const draft = JSON.parse(localStorage.getItem('ig_studio_order_draft') || 'null');
+  if (!Array.isArray(draft) || !draft.length) {
+    if (window.showToast) window.showToast('No local order draft to publish', '#64748b');
+    return;
+  }
+  if (window.showToast) window.showToast('Publishing order to GitHub…', '#4f46e5');
+  try {
+    const res = await (window.__igPagesFetch || fetch)('/local/reorder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order: draft })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    localStorage.removeItem('ig_studio_order_draft');
+    if (window.showToast) window.showToast('Published! Pages deploy takes ~1–2 min', '#16a34a');
+  } catch (err) {
+    if (window.showToast) window.showToast('Publish failed: ' + err.message, '#dc2626');
+  }
+}
+
 async function loadAll() {
   setStatus('Syncing repository...');
   try {
     const res = await (window.__igPagesFetch ? window.__igPagesFetch('/local/state?_t=' + Date.now()) : fetch('/local/state?_t=' + Date.now()));
     const data = await res.json();
     posts = applySavedOrder(data.posts || [], data.order);
+    try {
+      const draft = JSON.parse(localStorage.getItem('ig_studio_order_draft') || 'null');
+      if (Array.isArray(draft) && draft.length) {
+        posts = applySavedOrder(posts, draft);
+        if (window.showToast) window.showToast('Showing local draft — click Publish Order to save to GitHub', '#eab308');
+      }
+    } catch (_) {}
     document.getElementById('promptEditor').value = data.prompt || '';
 
     renderCurrentPosts();
@@ -983,6 +1012,7 @@ function attachGridDnD() {
       if (order.length) {
         if (window.showToast) window.showToast('Saving order…', '#4f46e5');
         try {
+          try { localStorage.setItem('ig_studio_order_draft', JSON.stringify(order)); } catch (_) {}
           await (window.__igPagesFetch || fetch)("/local/reorder", {
             method: "POST",
             headers: {"Content-Type": "application/json"},
