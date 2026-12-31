@@ -401,7 +401,7 @@ window.deletePoolItem = async function(event, relPath, filename) {
 
   async function loadStateData() {
     if (cachedState) return JSON.parse(JSON.stringify(cachedState));
-    const sr = await origFetch('./state.json?_t=' + Date.now());
+    const sr = await origFetch('./state.json?_t=' + Date.now(), { cache: 'no-store' });
     if (sr.ok) {
       cachedState = await sr.json();
       return cachedState;
@@ -416,6 +416,7 @@ window.deletePoolItem = async function(event, relPath, filename) {
       const entry = (td.tree || []).find(b => b.path === 'docs/state.json');
       const sha = entry ? entry.sha : undefined;
       await putFile('docs/state.json', strToB64(JSON.stringify(cachedState, null, 2)), 'Sync docs/state.json from Pages', sha);
+      cachedState = null;
     } catch (e) {
       console.warn('persistStateJson warning:', e);
       throw e;
