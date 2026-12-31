@@ -418,6 +418,7 @@ window.deletePoolItem = async function(event, relPath, filename) {
       await putFile('docs/state.json', strToB64(JSON.stringify(cachedState, null, 2)), 'Sync docs/state.json from Pages', sha);
     } catch (e) {
       console.warn('persistStateJson warning:', e);
+      throw e;
     }
   }
 
@@ -637,6 +638,10 @@ window.deletePoolItem = async function(event, relPath, filename) {
       }
       (st.posts || []).forEach(x => { if (!used.has(x)) reordered.push(x); });
       st.posts = reordered;
+      if (cachedState) {
+        cachedState.posts = reordered;
+        cachedState.order = reordered.map(x => x.relPath || x.filename || x.id).filter(Boolean);
+      }
       await persistStateJson();
       return jsonResp({ ok: true, posts: st.posts });
     }
