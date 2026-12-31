@@ -73,6 +73,17 @@ for rp, p in disk_posts.items():
         merged_posts.append(p)
         seen.add(rp)
 
+saved_order = existing.get("order") or []
+if saved_order:
+    rank = {k: i for i, k in enumerate(saved_order)}
+    merged_posts.sort(
+        key=lambda item: rank.get(item.get("relPath") or item.get("path") or "", len(rank))
+    )
 existing["posts"] = merged_posts
+existing["order"] = [
+    item.get("relPath") or item.get("path") or ""
+    for item in merged_posts
+    if (item.get("relPath") or item.get("path"))
+]
 state_path.write_text(json.dumps(existing, indent=2), encoding="utf-8")
 print(f"=== SYNCED STATE.JSON: {len(merged_posts)} posts ===")
