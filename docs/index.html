@@ -805,12 +805,18 @@ async function saveCroppedImage() {
   setStatus('Saved cropped image to GitHub!');
 }
 
+function applySavedOrder(list, order) {
+  if (!Array.isArray(order) || !order.length || !Array.isArray(list)) return list;
+  const rank = new Map(order.map((k, i) => [k, i]));
+  const keyOf = (x) => x.relPath || ((x.folder || (x.status || 'pending').toLowerCase()) + '/' + (x.filename || x.id));
+  return [...list].sort((a, b) => (rank.get(keyOf(a)) ?? 999999) - (rank.get(keyOf(b)) ?? 999999));
+}
 async function loadAll() {
   setStatus('Syncing repository...');
   try {
     const res = await (window.__igPagesFetch ? window.__igPagesFetch('/local/state?_t=' + Date.now()) : fetch('/local/state?_t=' + Date.now()));
     const data = await res.json();
-    posts = data.posts || [];
+    posts = applySavedOrder(data.posts || [], data.order);
     document.getElementById('promptEditor').value = data.prompt || '';
 
     renderCurrentPosts();
