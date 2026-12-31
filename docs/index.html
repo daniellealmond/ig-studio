@@ -82,7 +82,7 @@
 
 <header>
   <h1>IG Studio</h1>
-  <button class="tab" style="flex:0;padding:6px 10px;" onclick="loadAll()">Refresh</button>
+  <button class="tab" style="flex:0;padding:6px 10px;" onclick="publishOrderDraft()">Publish Order</button><button class="tab" style="flex:0;padding:6px 10px;" onclick="loadAll()">Refresh</button>
 </header>
 
 <div class="tabs">
@@ -1013,12 +1013,7 @@ function attachGridDnD() {
         if (window.showToast) window.showToast('Saving order…', '#4f46e5');
         try {
           try { localStorage.setItem('ig_studio_order_draft', JSON.stringify(order)); } catch (_) {}
-          await (window.__igPagesFetch || fetch)("/local/reorder", {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({ order })
-          });
-          if (window.showToast) { window.showToast('Order saved!', '#16a34a'); window.hideToast(1500); }
+          if (window.showToast) { window.showToast('Draft saved locally — click Publish Order to commit', '#eab308'); window.hideToast(2500); }
         } catch (err) {
           if (window.showToast) { window.showToast('Reorder failed', '#dc2626'); window.hideToast(2500); }
           console.error('Reorder failed:', err);
